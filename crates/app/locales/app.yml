@@ -1,0 +1,131 @@
+_version: 2
+
+reading:
+  en: "Reading the current setting…"
+  zh-CN: "正在读取当前设置…"
+declined:
+  en: "Not changed: it needs administrator rights."
+  zh-CN: "没有更改：需要管理员权限。"
+
+titlebar:
+  switch_language:
+    en: "切换到中文"
+    zh-CN: "Switch to English"
+
+page:
+  context_menu:
+    title:
+      en: "Context menu"
+      zh-CN: "右键菜单"
+    summary:
+      en: "The menu File Explorer and the desktop open on a right click."
+      zh-CN: "在文件资源管理器和桌面上点右键时打开的菜单。"
+  open_warning:
+    title:
+      en: "Open File warning"
+      zh-CN: "打开文件警告"
+    summary:
+      en: "The security warning Windows shows before it opens a downloaded program that is not signed."
+      zh-CN: "打开下载来的、没有签名的程序时，Windows 弹出的安全警告。"
+  about:
+    title:
+      en: "About"
+      zh-CN: "关于"
+    summary:
+      en: "A toolbox for Windows."
+      zh-CN: "Windows 工具箱。"
+
+context_menu:
+  classic:
+    label:
+      en: "Classic menu"
+      zh-CN: "经典菜单"
+    note:
+      en: "Shows every command at once, without “Show more options”."
+      zh-CN: "直接显示全部命令，不用再点“显示更多选项”。"
+    only:
+      en: "The only menu in this version of Windows"
+      zh-CN: "此版本的 Windows 只有这一种"
+  scope:
+    label:
+      en: "Applies to"
+      zh-CN: "生效范围"
+    note_user:
+      en: "Other accounts on this computer keep their own menu."
+      zh-CN: "不影响这台电脑上的其他账户。"
+    note_machine:
+      en: "File Explorer runs as administrator here and ignores the setting of a single user."
+      zh-CN: "文件资源管理器正以管理员权限运行，会忽略单个用户的设置。"
+    user:
+      en: "Current user"
+      zh-CN: "当前用户"
+    machine:
+      en: "Everyone on this computer"
+      zh-CN: "这台电脑的所有用户"
+  component:
+    label:
+      en: "Menu component"
+      zh-CN: "菜单组件"
+    note:
+      en: "What Windows draws its new menu with. Newer builds use a different one."
+      zh-CN: "Windows 用来显示新菜单的组件，较新的版本换了一个。"
+    v1:
+      en: "Original"
+      zh-CN: "原版"
+    v2:
+      en: "Newer"
+      zh-CN: "新版"
+  restart:
+    label:
+      en: "Restart File Explorer to finish"
+      zh-CN: "重启文件资源管理器后生效"
+    note:
+      en: "Until then a right click opens the menu it did before."
+      zh-CN: "在那之前，点右键打开的还是原来的菜单。"
+    button:
+      en: "Restart…"
+      zh-CN: "重启…"
+    ask:
+      en: "Restart File Explorer?"
+      zh-CN: "重启文件资源管理器？"
+    ok:
+      en: "Restart"
+      zh-CN: "重启"
+    taskbar:
+      en: "The taskbar and the desktop icons disappear for a moment."
+      zh-CN: "任务栏和桌面图标会消失片刻。"
+    folders:
+      en: "The taskbar and the desktop icons disappear for a moment. Open folders (%{count}) close, and open again in windows of their own."
+      zh-CN: "任务栏和桌面图标会消失片刻。已打开的 %{count} 个文件夹会先关闭，再各自在新窗口中重新打开。"
+    busy:
+      en: "File Explorer is copying, moving or deleting files, and restarting stops that. Wait until it is done, unless you want to stop it."
+      zh-CN: "文件资源管理器正在复制、移动或删除文件，重启会中断它。除非你想停掉它，否则请等它完成。"
+    lost:
+      en: "Couldn’t open again: %{folders}"
+      zh-CN: "没能重新打开：%{folders}"
+  failed:
+    read:
+      en: "Couldn’t read the context menu setting"
+      zh-CN: "无法读取右键菜单设置"
+    set:
+      en: "Couldn’t change the context menu"
+      zh-CN: "无法更改右键菜单"
+    restart:
+      en: "Couldn’t restart File Explorer"
+      zh-CN: "无法重启文件资源管理器"
+
+open_warning:
+  quiet:
+    label:
+      en: "Open without asking"
+      zh-CN: "不再询问，直接打开"
+    note:
+      en: "For .exe, .msi, .bat and .cmd files, at once and for the current user. Programs from unknown publishers start right away too, so open only what you trust."
+      zh-CN: "对当前用户的 .exe、.msi、.bat 和 .cmd 文件立即生效。来历不明的程序也会直接运行，请只打开你信任的文件。"
+  failed:
+    read:
+      en: "Couldn’t read the setting of the warning"
+      zh-CN: "无法读取警告的设置"
+    set:
+      en: "Couldn’t change the warning"
+      zh-CN: "无法更改警告的设置"

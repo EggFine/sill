@@ -1,0 +1,60 @@
+//! The pages, as the sidebar lists them.
+
+use gpui_kit::SharedString;
+use gpui_kit::assets::IconName;
+
+use crate::app_text;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    ContextMenu,
+    OpenWarning,
+    About,
+}
+
+impl Page {
+    /// Every page, in the sidebar's order.
+    pub const ALL: [Page; 3] = [Page::ContextMenu, Page::OpenWarning, Page::About];
+
+    /// Its id: in element ids, dictionary keys and `--page=`.
+    pub fn id(self) -> &'static str {
+        match self {
+            Page::ContextMenu => "context_menu",
+            Page::OpenWarning => "open_warning",
+            Page::About => "about",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Page> {
+        Page::ALL.into_iter().find(|page| page.id() == id)
+    }
+
+    pub fn icon(self) -> IconName {
+        match self {
+            Page::ContextMenu => IconName::SquareMenu,
+            Page::OpenWarning => IconName::ShieldAlert,
+            Page::About => IconName::Info,
+        }
+    }
+
+    pub fn title(self) -> SharedString {
+        app_text!(&format!("page.{}.title", self.id()))
+    }
+
+    pub fn summary(self) -> SharedString {
+        app_text!(&format!("page.{}.summary", self.id()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Page;
+
+    #[::core::prelude::v1::test]
+    fn a_page_is_found_by_its_id() {
+        for page in Page::ALL {
+            assert_eq!(Page::from_id(page.id()), Some(page));
+        }
+        assert_eq!(Page::from_id("nowhere"), None);
+    }
+}

@@ -1,0 +1,29 @@
+[package]
+name = "sill"
+description = "Sill: a toolbox for Windows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+gpui-kit.workspace = true
+neo-desktop.workspace = true
+neo-i18n.workspace = true
+neo-look.workspace = true
+neo-ui.workspace = true
+rust-i18n.workspace = true
+sill-core.workspace = true
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }
+
+[build-dependencies]
+neo-winres.workspace = true
+
+[lints]
+workspace = true

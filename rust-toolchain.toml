@@ -1,0 +1,4 @@
+# neo-ui needs Rust 1.100 or newer.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
