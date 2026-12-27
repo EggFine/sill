@@ -8,9 +8,10 @@ use windows::Win32::Foundation::{
 use windows::Win32::Security::{SE_BACKUP_NAME, SE_RESTORE_NAME};
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, HKEY_USERS, KEY_QUERY_VALUE, KEY_READ,
-    KEY_SET_VALUE, REG_OPEN_CREATE_OPTIONS, REG_OPTION_BACKUP_RESTORE, REG_OPTION_NON_VOLATILE,
-    REG_SAM_FLAGS, REG_SZ, REG_VALUE_TYPE, RegCloseKey, RegCreateKeyExW, RegDeleteKeyW,
-    RegDeleteValueW, RegOpenKeyExW, RegQueryInfoKeyW, RegQueryValueExW, RegSetValueExW,
+    KEY_SET_VALUE, REG_DWORD, REG_OPEN_CREATE_OPTIONS, REG_OPTION_BACKUP_RESTORE,
+    REG_OPTION_NON_VOLATILE, REG_SAM_FLAGS, REG_SZ, REG_VALUE_TYPE, RegCloseKey, RegCreateKeyExW,
+    RegDeleteKeyW, RegDeleteValueW, RegOpenKeyExW, RegQueryInfoKeyW, RegQueryValueExW,
+    RegSetValueExW,
 };
 use windows::core::{HSTRING, PCWSTR};
 
@@ -43,6 +44,20 @@ pub struct Value {
 }
 
 impl Value {
+    pub fn dword(number: u32) -> Self {
+        Self {
+            kind: REG_DWORD,
+            data: number.to_le_bytes().to_vec(),
+        }
+    }
+
+    pub fn as_dword(&self) -> Option<u32> {
+        if self.kind != REG_DWORD {
+            return None;
+        }
+        Some(u32::from_le_bytes(self.data.as_slice().try_into().ok()?))
+    }
+
     pub fn text(text: &str) -> Self {
         let units = text.encode_utf16().chain([0]);
         Self {

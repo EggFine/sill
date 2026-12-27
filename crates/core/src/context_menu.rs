@@ -13,6 +13,7 @@
 
 use anyhow::{Context as _, Result, ensure};
 
+use crate::changes::{Change, Id, State};
 use crate::sys::registry::{self, Hive, Value};
 use crate::sys::{feature, process, shell};
 use crate::{Outcome, run_step_elevated};
@@ -90,11 +91,59 @@ pub struct Status {
     pub presenter: Option<Presenter>,
     /// Whether Explorer runs elevated, and so ignores per-user settings.
     pub explorer_elevated: bool,
+    /// Switching back may need a machine restore even for a regular desktop.
+    pub affects_machine: bool,
+    pub restart_pending: bool,
 }
 
 /// Reads how the context menu is set. Changes nothing.
 pub fn status() -> Result<Status> {
-    Ok(resolve(Facts::read()?))
+    let mut status = resolve(Facts::read()?);
+    if let Some(pid) = shell::desktop_process() {
+        let saved = registry::read(Hive::User, PENDING, "ContextMenu")?;
+        status.restart_pending = pending(saved.as_ref(), pid, status.style);
+    }
+    Ok(status)
+}
+
+const PENDING: &str = r"Software\Sill\Pending";
+
+// The PID limits this reminder to the desktop that actually needs a
+// restart. Merely checking status never cleans up or writes a setting.
+fn marker(pid: u32, style: Style) -> Value {
+    Value::text(&format!("{pid}:{style:?}"))
+}
+
+fn pending(saved: Option<&Value>, pid: u32, style: Style) -> bool {
+    saved == Some(&marker(pid, style))
+}
+
+fn apply(steps: &[Step]) -> Result<Outcome> {
+    if steps.is_empty() {
+        return Ok(Outcome::Set);
+    }
+    let desktop = shell::desktop_process();
+    let before = status()?;
+    for step in steps {
+        if step.scope == Scope::User {
+            step.run()?;
+        } else if run_step_elevated(step.name())? == Outcome::Declined {
+            return Ok(Outcome::Declined);
+        }
+        let now = status()?;
+        if let Some(pid) = desktop
+            && shell::desktop_process() == desktop
+            && now.style != before.style
+        {
+            if before.restart_pending {
+                registry::delete_value(Hive::User, PENDING, "ContextMenu")?;
+                registry::delete_key_if_empty(Hive::User, PENDING)?;
+            } else {
+                registry::write(Hive::User, PENDING, "ContextMenu", &marker(pid, now.style))?;
+            }
+        }
+    }
+    Ok(Outcome::Set)
 }
 
 /// Sets which menu opens, asking for administrator rights when the machine's
@@ -106,12 +155,8 @@ pub fn set(style: Style) -> Result<Outcome> {
         "this version of Windows has only the classic menu"
     );
     // The machine's first (see `plan`): declined there, nothing has changed.
-    for step in plan(facts, style) {
-        if step.scope == Scope::User {
-            step.run()?;
-        } else if run_step_elevated(step.name())? == Outcome::Declined {
-            return Ok(Outcome::Declined);
-        }
+    if apply(&plan(facts, style))? == Outcome::Declined {
+        return Ok(Outcome::Declined);
     }
     ensure!(
         status()?.style == style,
@@ -122,7 +167,7 @@ pub fn set(style: Style) -> Result<Outcome> {
 
 /// Whose registration it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Scope {
+pub enum Scope {
     User,
     Machine,
 }
@@ -232,6 +277,12 @@ fn resolve(facts: Facts) -> Status {
         },
         presenter,
         explorer_elevated: facts.explorer_elevated,
+        affects_machine: facts.explorer_elevated
+            || presenter.is_some_and(|p| {
+                registration == Some(Registration::Blank)
+                    && facts.of(p).machine == Registration::Blank
+            }),
+        restart_pending: false,
     }
 }
 
@@ -320,9 +371,44 @@ impl Step {
         registry::read(self.scope.hive(), BACKUP_KEY, self.presenter.clsid())
     }
 
+    fn missing_name(self) -> String {
+        format!("Missing-{}", self.presenter.clsid())
+    }
+
+    fn was_missing(self) -> Result<bool> {
+        Ok(self.scope == Scope::User
+            && registry::read(Hive::User, BACKUP_KEY, &self.missing_name())?
+                == Some(Value::dword(1)))
+    }
+
+    fn change(self) -> Result<Option<Change>> {
+        let before = if self.kept()?.is_some() {
+            State::Modern
+        } else if self.was_missing()? {
+            State::Inherited
+        } else {
+            return Ok(None);
+        };
+        let value = registry::read(self.scope.hive(), &self.presenter.server_key(), "")?;
+        Ok(Some(Change {
+            id: Id::Menu(self.presenter, self.scope),
+            before,
+            current: match value.as_ref() {
+                Some(server) if server.is_blank() => State::Classic,
+                Some(_) => State::Modern,
+                None => State::Inherited,
+            },
+            conflict: value != Some(Value::text("")),
+        }))
+    }
+
     /// Keeps the server there is, before it is blanked.
     fn keep(self, server: &Value) -> Result<()> {
         let name = self.presenter.clsid();
+        ensure!(
+            self.kept()?.is_none() && !self.was_missing()?,
+            "menu backup already exists"
+        );
         registry::write(self.scope.hive(), BACKUP_KEY, name, server)?;
         ensure!(
             self.kept()?.as_ref() == Some(server),
@@ -334,6 +420,9 @@ impl Step {
     /// Lets go of what was kept, once it is back in its place.
     fn forget(self) -> Result<()> {
         registry::delete_value(self.scope.hive(), BACKUP_KEY, self.presenter.clsid())?;
+        if self.scope == Scope::User {
+            registry::delete_value(Hive::User, BACKUP_KEY, &self.missing_name())?;
+        }
         for key in [BACKUP_KEY, r"Software\Sill\Backup", r"Software\Sill"] {
             registry::delete_key_if_empty(self.scope.hive(), key)?;
         }
@@ -350,36 +439,88 @@ impl Step {
     }
 
     fn restore_machine(self) -> Result<()> {
+        if let Some(change) = self.change()? {
+            ensure!(!change.conflict, "machine menu changed outside Sill");
+        }
         let server = match self.kept()? {
             Some(server) => server,
             // Blanked by something other than Sill.
             None => self.presenter.windows_own_server()?,
         };
         registry::write_protected(&self.presenter.server_key(), "", &server)?;
+        ensure!(
+            registry::read(Hive::Machine, &self.presenter.server_key(), "")? == Some(server),
+            "menu restore failed"
+        );
         self.forget()
     }
 
     fn blank_user(self) -> Result<()> {
         let key = self.presenter.server_key();
-        // A user hardly ever has a server of their own here.
-        if let Some(server) = registry::read(Hive::User, &key, "")?
-            && !server.is_blank()
-        {
-            self.keep(&server)?;
+        match registry::read(Hive::User, &key, "")? {
+            Some(server) => {
+                ensure!(!server.is_blank(), "menu already changed");
+                self.keep(&server)?;
+            }
+            None => {
+                ensure!(self.kept()?.is_none(), "menu backup already exists");
+                registry::write(
+                    Hive::User,
+                    BACKUP_KEY,
+                    &self.missing_name(),
+                    &Value::dword(1),
+                )?;
+                ensure!(self.was_missing()?, "menu backup failed");
+            }
         }
         registry::write(Hive::User, &key, "", &Value::text(""))
     }
 
     fn restore_user(self) -> Result<()> {
         let key = self.presenter.server_key();
-        if let Some(server) = self.kept()? {
-            registry::write(Hive::User, &key, "", &server)?;
-            return self.forget();
+        if let Some(change) = self.change()? {
+            ensure!(!change.conflict, "user menu changed outside Sill");
         }
-        // Without the user's registration the machine's counts again.
-        registry::delete_key(Hive::User, &key)?;
-        registry::delete_key_if_empty(Hive::User, &self.presenter.class_key())
+        let saved = self.kept()?;
+        if let Some(server) = &saved {
+            registry::write(Hive::User, &key, "", server)?;
+        } else {
+            // Keep other named values and subkeys added by other programs.
+            registry::delete_value(Hive::User, &key, "")?;
+            registry::delete_key_if_empty(Hive::User, &key)?;
+            registry::delete_key_if_empty(Hive::User, &self.presenter.class_key())?;
+        }
+        ensure!(
+            registry::read(Hive::User, &key, "")? == saved,
+            "menu restore failed"
+        );
+        self.forget()
     }
+}
+
+pub(crate) fn changes(items: &mut Vec<Change>) -> Result<()> {
+    for presenter in [Presenter::V1, Presenter::V2] {
+        for scope in [Scope::User, Scope::Machine] {
+            let step = Step {
+                scope,
+                presenter,
+                action: Action::Restore,
+            };
+            items.extend(step.change()?);
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn restore(presenter: Presenter, scope: Scope) -> Result<Outcome> {
+    let step = Step {
+        scope,
+        presenter,
+        action: Action::Restore,
+    };
+    let change = step.change()?.context("menu backup no longer exists")?;
+    ensure!(!change.conflict, "menu changed outside Sill");
+    apply(&[step])
 }
 
 #[cfg(test)]
@@ -412,6 +553,15 @@ mod tests {
             }
         }
         facts
+    }
+
+    #[test]
+    fn pending_follows_only_the_same_desktop_and_requested_style() {
+        let saved = marker(72, Style::Classic);
+        assert!(pending(Some(&saved), 72, Style::Classic));
+        assert!(!pending(Some(&saved), 73, Style::Classic));
+        assert!(!pending(Some(&saved), 72, Style::Modern));
+        assert!(!pending(None, 72, Style::Classic));
     }
 
     #[test]
@@ -509,6 +659,7 @@ mod tests {
     #[test]
     fn the_machines_steps_come_first() {
         let facts = facts([Missing, Present], [Blank, Blank]);
+        assert!(resolve(facts).affects_machine);
         let steps = plan(facts, Style::Modern);
         let scopes: Vec<Scope> = steps.iter().map(|step| step.scope).collect();
         assert_eq!(scopes, [Scope::Machine, Scope::User]);

@@ -13,6 +13,20 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  folders:
+    title:
+      en: "File Explorer"
+      zh-CN: "资源管理器"
+    summary:
+      en: "These settings apply to your account. Refresh open folders to see changes."
+      zh-CN: "仅影响当前用户。已打开的文件夹可能需要刷新。"
+  changes:
+    title:
+      en: "My changes"
+      zh-CN: "我的修改"
+    summary:
+      en: "Review changes made by Sill and restore the settings you had before."
+      zh-CN: "查看 Sill 修改过的设置，还原到修改前的状态。"
   context_menu:
     title:
       en: "Context menu"
@@ -53,6 +67,9 @@ context_menu:
     note_user:
       en: "Other accounts on this computer keep their own menu."
       zh-CN: "不影响这台电脑上的其他账户。"
+    note_restore:
+      en: "Restoring the modern menu also changes a computer-wide setting."
+      zh-CN: "切回新版菜单也会还原整台电脑的设置。"
     note_machine:
       en: "File Explorer runs as administrator here and ignores the setting of a single user."
       zh-CN: "文件资源管理器正以管理员权限运行，会忽略单个用户的设置。"
@@ -115,6 +132,18 @@ context_menu:
       zh-CN: "无法重启文件资源管理器"
 
 open_warning:
+  confirm:
+    en: "Open downloaded programs without a warning?"
+    zh-CN: "跳过下载程序的安全警告？"
+  proceed:
+    en: "Skip warning"
+    zh-CN: "跳过警告"
+  partial:
+    en: "Only some file types prompt before opening. Turning this on affects all four types."
+    zh-CN: "目前仅部分类型会先询问。开启后会影响以下四种文件。"
+  managed:
+    en: "A system policy controls this setting. Sill will leave it unchanged."
+    zh-CN: "这项设置由系统策略管理，Sill 不会更改它。"
   quiet:
     label:
       en: "Open without asking"
@@ -129,3 +158,118 @@ open_warning:
     set:
       en: "Couldn’t change the warning"
       zh-CN: "无法更改警告的设置"
+
+folders:
+  extensions:
+    title:
+      en: "Show file name extensions"
+      zh-CN: "显示文件扩展名"
+    note:
+      en: "Show the full name, including endings like .txt and .exe."
+      zh-CN: "显示完整文件名，包括 .txt、.exe 等后缀。"
+  hidden:
+    title:
+      en: "Show hidden files and folders"
+      zh-CN: "显示隐藏的文件和文件夹"
+    note:
+      en: "Keeps your preference for protected system files."
+      zh-CN: "不改变受保护的系统文件的显示设置。"
+  this-pc:
+    title:
+      en: "Open File Explorer to This PC"
+      zh-CN: "默认打开「此电脑」"
+    note:
+      en: "Turn off to start at Home. Applies to new windows."
+      zh-CN: "关闭后默认打开「主页」。下次打开新窗口时生效。"
+  recent:
+    title:
+      en: "Show recent files in Home"
+      zh-CN: "在主页显示最近使用的文件"
+    note:
+      en: "Turning this off hides the list and keeps your files."
+      zh-CN: "关闭后隐藏最近使用的文件列表，文件仍会保留。"
+  unsupported:
+    en: "Windows is using a different value. Sill will leave it unchanged."
+    zh-CN: "Windows 正在使用其他配置，Sill 将保留原值。"
+  failed:
+    en: "Couldn’t read or update File Explorer settings"
+    zh-CN: "无法读取或更新资源管理器设置"
+
+changes:
+  empty:
+    en: "No changes to restore"
+    zh-CN: "暂无可还原的修改"
+  empty_note:
+    en: "When Sill changes a setting, its backup will appear here."
+    zh-CN: "通过 Sill 更改设置后，你可以在这里查看和还原。"
+  count:
+    en: "Backed up settings (%{count})"
+    zh-CN: "已备份 %{count} 项设置"
+  hint:
+    en: "Original → current. Settings changed elsewhere are skipped."
+    zh-CN: "原始设置 → 当前设置。已在其他地方更改的项目会自动跳过。"
+  menu:
+    en: "Context menu (%{component})"
+    zh-CN: "右键菜单（%{component}组件）"
+  detail:
+    en: "%{before} → %{current} · %{scope}"
+    zh-CN: "%{before} → %{current} · %{scope}"
+  machine:
+    en: "All accounts · Admin required"
+    zh-CN: "所有用户 · 需要管理员权限"
+  admin:
+    en: "Current user · Admin required"
+    zh-CN: "当前用户 · 需要管理员权限"
+  conflict:
+    en: "Changed elsewhere"
+    zh-CN: "已被其他程序更改"
+  restore:
+    en: "Restore"
+    zh-CN: "还原"
+  all:
+    en: "Restore all…"
+    zh-CN: "全部还原…"
+  confirm:
+    en: "Restore these settings (%{count})?"
+    zh-CN: "还原这 %{count} 项设置？"
+  confirm_note:
+    en: "Sill will restore the original values in order. Cancelling a permission prompt stops there. Completed changes stay restored."
+    zh-CN: "Sill 将逐项写回原值。取消管理员授权会停止后续操作，已还原的设置会保留。"
+  stopped:
+    en: "Permission declined. The remaining settings were left unchanged."
+    zh-CN: "已取消授权，剩余设置未更改。"
+  restart:
+    en: "Go to Context menu to restart Explorer when you’re ready."
+    zh-CN: "准备好后，前往「右键菜单」页重启资源管理器。"
+  failed:
+    en: "Couldn’t read or restore settings"
+    zh-CN: "无法读取或还原设置"
+
+state:
+  "on":
+    en: "On"
+    zh-CN: "开启"
+  "off":
+    en: "Off"
+    zh-CN: "关闭"
+  inherited:
+    en: "System default"
+    zh-CN: "跟随系统"
+  classic:
+    en: "Classic"
+    zh-CN: "经典菜单"
+  modern:
+    en: "Modern"
+    zh-CN: "新版菜单"
+  ask:
+    en: "Ask first"
+    zh-CN: "先询问"
+  mixed:
+    en: "Ask for some types"
+    zh-CN: "部分类型先询问"
+  quiet:
+    en: "Open without asking"
+    zh-CN: "直接打开"
+  other:
+    en: "Other"
+    zh-CN: "其他"

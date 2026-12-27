@@ -20,6 +20,10 @@ jobs:
   windows:
     # A PR from this repository already runs on push.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [lint, test, portable]
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -37,11 +41,16 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
-      - run: cargo build --workspace --profile dist --locked
+      - if: matrix.task == 'lint'
+        run: cargo fmt --all --check
+      - if: matrix.task == 'lint'
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - if: matrix.task == 'test'
+        run: cargo test --workspace --locked
+      - if: matrix.task == 'portable'
+        run: cargo build --workspace --profile dist --locked
       - name: Assemble the portable download
+        if: matrix.task == 'portable'
         run: |
           New-Item -ItemType Directory -Path portable
           Copy-Item target/dist/sill.exe,target/dist/sill-cli.exe,README.md,LICENSE portable/
@@ -53,8 +62,21 @@ jobs:
             Set-Content -Encoding ascii SHA256SUMS.txt
           Pop-Location
       - uses: actions/upload-artifact@v4
+        if: matrix.task == 'portable'
         with:
           name: Sill-windows-x64
           path: portable/
           if-no-files-found: error
           compression-level: 9
+      - name: Inspect the app in both languages and themes
+        if: matrix.task == 'portable'
+        # Some runners have no interactive display. Headless tests still run.
+        continue-on-error: true
+        timeout-minutes: 3
+        run: ./scripts/window-check.ps1
+      - uses: actions/upload-artifact@v4
+        if: matrix.task == 'portable'
+        with:
+          name: Sill-window-check
+          path: windows/*.png
+          if-no-files-found: warn

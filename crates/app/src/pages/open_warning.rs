@@ -63,7 +63,10 @@ impl OpenWarningPage {
         page
     }
 
-    fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.setting.is_some() {
+            return;
+        }
         let task = in_background(
             window,
             cx,
@@ -125,10 +128,38 @@ impl OpenWarningPage {
         }
     }
 
+    fn confirm_quiet(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = cx.weak_entity();
+        Confirm::new(
+            app_text!("open_warning.confirm"),
+            app_text!("open_warning.proceed"),
+            app_text!("common.actions.cancel"),
+        )
+        .detail(app_text!("open_warning.quiet.note"))
+        .dangerous()
+        .ask(window, cx, move |window, cx| {
+            let _ = page.update(cx, |this, cx| this.set(false, window, cx));
+        });
+    }
+
     fn render_setting(&self, status: Status, cx: &mut Context<Self>) -> Div {
         // While it is being set, what was asked for.
         let asks = self.setting.unwrap_or(status.asks);
-        inset(cx).w_full().child(
+        let mut card = inset(cx).w_full().flex().flex_col().gap_3();
+        if status.managed || status.partial {
+            card = card
+                .child(
+                    SettingRow::new(app_text!(&format!("state.{}", status.state().id())))
+                        .note(if status.managed {
+                            app_text!("open_warning.managed")
+                        } else {
+                            app_text!("open_warning.partial")
+                        })
+                        .wide(true),
+                )
+                .child(separator(cx));
+        }
+        card.child(
             SettingRow::new(app_text!("open_warning.quiet.label"))
                 .note(app_text!("open_warning.quiet.note"))
                 .control(
@@ -136,9 +167,13 @@ impl OpenWarningPage {
                         Switch::new("open-without-asking")
                             .accessibility_label(app_text!("open_warning.quiet.label"))
                             .checked(!asks)
-                            .disabled(self.setting.is_some())
+                            .disabled(status.managed || self.setting.is_some())
                             .on_click(cx.listener(|this, on: &bool, window, cx| {
-                                this.set(!*on, window, cx);
+                                if *on {
+                                    this.confirm_quiet(window, cx);
+                                } else {
+                                    this.set(true, window, cx);
+                                }
                             })),
                     ),
                 )

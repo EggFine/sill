@@ -7,18 +7,28 @@ use crate::app_text;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    Folders,
     ContextMenu,
     OpenWarning,
+    Changes,
     About,
 }
 
 impl Page {
     /// Every page, in the sidebar's order.
-    pub const ALL: [Page; 3] = [Page::ContextMenu, Page::OpenWarning, Page::About];
+    pub const ALL: [Page; 5] = [
+        Page::Folders,
+        Page::ContextMenu,
+        Page::OpenWarning,
+        Page::Changes,
+        Page::About,
+    ];
 
     /// Its id: in element ids, dictionary keys and `--page=`.
     pub fn id(self) -> &'static str {
         match self {
+            Page::Folders => "folders",
+            Page::Changes => "changes",
             Page::ContextMenu => "context_menu",
             Page::OpenWarning => "open_warning",
             Page::About => "about",
@@ -31,6 +41,8 @@ impl Page {
 
     pub fn icon(self) -> IconName {
         match self {
+            Page::Folders => IconName::FolderOpen,
+            Page::Changes => IconName::Undo,
             Page::ContextMenu => IconName::SquareMenu,
             Page::OpenWarning => IconName::ShieldAlert,
             Page::About => IconName::Info,

@@ -166,6 +166,16 @@ pub fn file_operation_running() -> bool {
 /// Tells the programs that are running that policies changed: Explorer keeps
 /// the ones it has read until it hears so.
 pub fn policies_changed() {
+    settings_changed(w!("Policy"));
+}
+
+/// Ask existing Explorer windows to reload their view preferences. New
+/// windows pick up the saved launch destination when they open.
+pub fn folders_changed() {
+    settings_changed(w!("ShellState"));
+}
+
+fn settings_changed(section: PCWSTR) {
     // SAFETY: the text is a constant and outlives the call, which passes
     // over windows that hang.
     unsafe {
@@ -173,7 +183,7 @@ pub fn policies_changed() {
             HWND_BROADCAST,
             WM_SETTINGCHANGE,
             WPARAM(0),
-            LPARAM(w!("Policy").as_ptr() as isize),
+            LPARAM(section.as_ptr() as isize),
             SMTO_ABORTIFHUNG,
             1_000,
             None,

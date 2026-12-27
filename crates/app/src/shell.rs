@@ -11,7 +11,9 @@ use neo_ui::{
 };
 
 use crate::nav::Page;
+use crate::pages::changes::{self, ChangesPage};
 use crate::pages::context_menu::{self, ContextMenuPage};
+use crate::pages::folders::{self, FoldersPage};
 use crate::pages::open_warning::{self, OpenWarningPage};
 use crate::{APP_NAME, app_icon, app_text};
 
@@ -22,12 +24,16 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub folders: folders::Tool,
+    pub changes: changes::Tool,
     pub context_menu: context_menu::Tool,
     pub open_warning: open_warning::Tool,
 }
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        folders: folders::Tool::WINDOWS,
+        changes: changes::Tool::WINDOWS,
         context_menu: context_menu::Tool::WINDOWS,
         open_warning: open_warning::Tool::WINDOWS,
     };
@@ -35,6 +41,8 @@ impl Tools {
 
 pub struct Shell {
     page: Page,
+    folders: Entity<FoldersPage>,
+    changes: Entity<ChangesPage>,
     context_menu: Entity<ContextMenuPage>,
     open_warning: Entity<OpenWarningPage>,
     nav_scroll: SmoothScroll,
@@ -47,8 +55,14 @@ impl Shell {
     pub fn new(page: Page, tools: Tools, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
+        let changes = cx.new(|cx| ChangesPage::new(tools.changes, window, cx));
+        if page == Page::Changes {
+            changes.update(cx, |view, cx| view.read(window, cx));
+        }
         Self {
             page,
+            folders: cx.new(|cx| FoldersPage::new(tools.folders, window, cx)),
+            changes,
             context_menu: cx.new(|cx| ContextMenuPage::new(tools.context_menu, window, cx)),
             open_warning: cx.new(|cx| OpenWarningPage::new(tools.open_warning, window, cx)),
             nav_scroll: SmoothScroll::new(),
@@ -58,8 +72,21 @@ impl Shell {
         }
     }
 
-    fn open(&mut self, page: Page, cx: &mut Context<Self>) {
+    fn open(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         if page != self.page {
+            // A change or restore on another page may have invalidated
+            // this page's snapshot without the window losing focus.
+            match page {
+                Page::Changes => self.changes.update(cx, |view, cx| view.read(window, cx)),
+                Page::Folders => self.folders.update(cx, |view, cx| view.read(window, cx)),
+                Page::ContextMenu => self
+                    .context_menu
+                    .update(cx, |view, cx| view.read(window, cx)),
+                Page::OpenWarning => self
+                    .open_warning
+                    .update(cx, |view, cx| view.read(window, cx)),
+                Page::About => {}
+            }
             self.page = page;
             self.page_scroll = SmoothScroll::new();
             cx.notify();
@@ -104,7 +131,6 @@ impl Shell {
     fn render_title_bar(&self, cx: &mut Context<Self>) -> Titlebar {
         let shell = cx.weak_entity();
         Titlebar::new(APP_NAME, img(app_icon()).size(rems(1.5)).flex_shrink_0())
-            // Two pages beside each other need no history and no folding.
             .navigation(false)
             // In place of the search box, until there is something to search.
             .center(div())
@@ -136,9 +162,9 @@ impl Shell {
         Sidebar::new(&self.nav_scroll)
             .width(SIDEBAR_WIDTH)
             .items(items)
-            .on_select(move |id: &SharedString, _, cx| {
+            .on_select(move |id: &SharedString, window, cx| {
                 if let Some(page) = Page::from_id(id) {
-                    let _ = shell.update(cx, |this, cx| this.open(page, cx));
+                    let _ = shell.update(cx, |this, cx| this.open(page, window, cx));
                 }
             })
     }
@@ -156,6 +182,8 @@ impl Shell {
                     .child(page.summary()),
             );
         let body = match page {
+            Page::Folders => self.folders.clone().into_any_element(),
+            Page::Changes => self.changes.clone().into_any_element(),
             Page::ContextMenu => self.context_menu.clone().into_any_element(),
             Page::OpenWarning => self.open_warning.clone().into_any_element(),
             Page::About => About::new(app_icon(), APP_NAME, env!("CARGO_PKG_VERSION"))
@@ -253,7 +281,9 @@ mod tests {
 
     use super::{Shell, Tools};
     use crate::nav::Page;
-    use crate::pages::{context_menu, open_warning};
+    use crate::pages::{changes, context_menu, folders, open_warning};
+    use sill_core::changes::{Change, Id, State};
+    use sill_core::folders::Setting;
 
     /// A Windows of the tests' own: nothing here reaches the real one.
     struct Fake {
@@ -262,12 +292,14 @@ mod tests {
         declines: bool,
         breaks: bool,
         asks: bool,
+        pending: bool,
+        edits: Vec<Setting>,
     }
 
     thread_local! {
         // Background work runs on the test's own thread.
         static FAKE: RefCell<Fake> = const {
-            RefCell::new(Fake { style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true })
+            RefCell::new(Fake { style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new() })
         };
     }
 
@@ -276,11 +308,49 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        folders: folders::Tool {
+            read: |s| Ok(Some(fake(|f| f.edits.contains(&s)))),
+            set: |s, on| {
+                fake(|f| {
+                    f.edits.retain(|item| *item != s);
+                    if on {
+                        f.edits.push(s);
+                    }
+                });
+                Ok(())
+            },
+        },
+        changes: changes::Tool {
+            read: || {
+                Ok(fake(|f| changes::Status {
+                    items: f
+                        .edits
+                        .iter()
+                        .map(|s| Change {
+                            id: Id::Folder(*s),
+                            before: State::Off,
+                            current: State::On,
+                            conflict: false,
+                        })
+                        .collect(),
+                    restart_pending: f.pending,
+                }))
+            },
+            restore: |items| {
+                fake(|f| {
+                    f.edits
+                        .retain(|s| !items.iter().any(|i| i.id == Id::Folder(*s)))
+                });
+                Ok(Outcome::Set)
+            },
+        },
         context_menu: CONTEXT_MENU,
         open_warning: open_warning::Tool {
             status: || {
                 Ok(sill_core::open_warning::Status {
                     asks: fake(|fake| fake.asks),
+                    partial: false,
+                    managed: false,
                 })
             },
             set: |asks| {
@@ -301,6 +371,8 @@ mod tests {
                 style: fake(|fake| fake.style),
                 presenter: Some(Presenter::V2),
                 explorer_elevated: false,
+                affects_machine: false,
+                restart_pending: fake(|f| f.pending),
             })
         },
         set: |style| -> Result<Outcome> {
@@ -311,11 +383,13 @@ mod tests {
                 if fake.declines {
                     return Ok(Outcome::Declined);
                 }
+                if fake.style != style {
+                    fake.pending = !fake.pending;
+                }
                 fake.style = style;
                 Ok(Outcome::Set)
             })
         },
-        desktop: || Some(fake(|fake| fake.desktop)),
         look: || {
             Ok(Running {
                 folders: vec![r"C:\a".into()],
@@ -323,7 +397,10 @@ mod tests {
             })
         },
         restart: || {
-            fake(|fake| fake.desktop += 1);
+            fake(|fake| {
+                fake.desktop += 1;
+                fake.pending = false;
+            });
             Ok(Restarted::default())
         },
     };
@@ -442,26 +519,72 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    async fn an_existing_restart_reminder_survives_opening_the_page(cx: &mut TestAppContext) {
+        fake(|f| f.pending = true);
+        let (window, _shell) = open(cx).await;
+        step(window, cx, |window, _| {
+            assert!(window.try_find("restart-explorer").is_some());
+        });
+    }
+
+    #[gpui_kit::test]
     async fn the_open_warning_is_turned_off_and_on_again(cx: &mut TestAppContext) {
         let (window, _shell) = open(cx).await;
         step(window, cx, |window, cx| {
             window.click("neo-settings-nav-open_warning", cx);
         });
+        step(window, cx, |window, cx| {
+            window.click("open-without-asking", cx)
+        });
+        step(window, cx, |window, cx| window.click("confirm-no", cx));
+        assert!(fake(|f| f.asks));
         for asks in [false, true] {
             step(window, cx, |window, cx| {
                 let quiet = window.find("open-without-asking").checked();
                 assert_eq!(quiet, Some(asks));
                 window.click("open-without-asking", cx);
             });
+            if !asks {
+                assert!(fake(|fake| fake.asks));
+                step(window, cx, |window, cx| window.click("confirm-yes", cx));
+            }
             assert_eq!(fake(|fake| fake.asks), asks);
         }
         fake(|fake| fake.declines = true);
         step(window, cx, |window, cx| {
             window.click("open-without-asking", cx)
         });
+        step(window, cx, |window, cx| window.click("confirm-yes", cx));
         step(window, cx, |window, _| {
             assert_eq!(window.find("open-without-asking").checked(), Some(false));
             assert!(window.try_find("open-warning-failed").is_none());
+        });
+    }
+
+    #[gpui_kit::test]
+    async fn changes_follow_the_switches_and_restore_only_after_confirmation(
+        cx: &mut TestAppContext,
+    ) {
+        let (window, _shell) = open(cx).await;
+        let click = |id: &'static str, cx: &mut TestAppContext| {
+            step(window, cx, |window, cx| window.click(id, cx));
+        };
+        click("neo-settings-nav-folders", cx);
+        click("extensions", cx);
+        click("hidden", cx);
+        assert_eq!(fake(|f| f.edits.len()), 2);
+        click("neo-settings-nav-changes", cx);
+        click("restore-hidden", cx);
+        assert_eq!(fake(|f| f.edits.clone()), [Setting::Extensions]);
+        click("restore-all", cx);
+        click("confirm-no", cx);
+        assert_eq!(fake(|f| f.edits.len()), 1);
+        click("restore-all", cx);
+        click("confirm-yes", cx);
+        assert!(fake(|f| f.edits.is_empty()));
+        click("neo-settings-nav-folders", cx);
+        step(window, cx, |window, _| {
+            assert_eq!(window.find("extensions").checked(), Some(false));
         });
     }
 }
