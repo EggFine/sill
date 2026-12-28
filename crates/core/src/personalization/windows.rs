@@ -18,6 +18,11 @@ use crate::sys::{
     shell,
 };
 
+const SEARCH_SETTINGS: &str = r"Software\Microsoft\Windows\CurrentVersion\SearchSettings";
+const CONTENT: &str = r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+const CLOUD: &str = r"Software\Policies\Microsoft\Windows\CloudContent";
+const ENGAGEMENT: &str = r"Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement";
+const SUGGESTED: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\Windows.SystemToast.Suggested";
 const BACKUP: &str = r"Software\Sill\Backup\Personalization";
 const ICONS: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel";
@@ -59,6 +64,17 @@ impl Setting {
             Self::Transparency => Registry(COLORS, "EnableTransparency"),
             Self::Animation => Target::Animation,
             Self::Acceleration => Target::Mouse,
+            Self::StartTips => Registry(ADVANCED, "Start_IrisRecommendations"),
+            Self::SettingsTips => Registry(CONTENT, "SubscribedContent-338393Enabled"),
+            Self::ExplorerTips => Registry(ADVANCED, "ShowSyncProviderNotifications"),
+            Self::CopilotNudges => Registry(ADVANCED, "ShowCopilotNudges"),
+            Self::CopilotButton => Registry(ADVANCED, "ShowCopilotButton"),
+            Self::Highlights => Registry(SEARCH_SETTINGS, "IsDynamicSearchBoxEnabled"),
+            Self::StoreSuggestions => Registry(SEARCH_SETTINGS, "IsStoreSuggestionsEnabled"),
+            Self::WindowsTips => Registry(CONTENT, "SubscribedContent-338389Enabled"),
+            Self::Welcome => Registry(CONTENT, "SubscribedContent-310093Enabled"),
+            Self::FinishSetup => Registry(ENGAGEMENT, "ScoobeSystemSettingEnabled"),
+            Self::Promotions => Registry(SUGGESTED, "Enabled"),
         }
     }
 }
@@ -136,6 +152,64 @@ fn access(setting: Setting) -> Result<Access> {
                 || policy(PERSONALIZATION, "NoChangingColor", Some(1))?
                 || policy(PERSONALIZATION, "NoChangingColorAndAppearance", Some(1))?
         }
+        Group::Suggestions | Group::SearchContent | Group::Tips => {
+            let build = registry::read(Machine, VERSION, "CurrentBuildNumber")?
+                .and_then(|v| v.to_text().parse::<u32>().ok())
+                .unwrap_or(0);
+            let client = registry::read(Machine, VERSION, "InstallationType")?
+                .is_some_and(|v| v.to_text() == "Client");
+            let Target::Registry(key, name) = setting.target() else {
+                unreachable!()
+            };
+            // Several controls are region- or package-dependent. Don't invent
+            // them on an older install or after the package was uninstalled.
+            let detected = matches!(
+                setting,
+                CopilotButton | CopilotNudges | StoreSuggestions | Promotions
+            );
+            if !client
+                || build < 22000
+                || (setting == StartTips && build < 22621)
+                || (detected && registry::read(User, key, name)?.is_none())
+            {
+                return Ok(Access::Unsupported);
+            }
+            policy(CLOUD, "DisableWindowsConsumerFeatures", Some(1))?
+                || policy(CLOUD, "DisableWindowsSpotlightFeatures", Some(1))?
+                || match setting {
+                    StartTips => {
+                        policy(EXPLORER, "HideRecommendedSection", Some(1))?
+                            || policy(EXPLORER, "HideRecommendedPersonalizedSites", Some(1))?
+                    }
+                    SettingsTips => policy(CLOUD, "DisableWindowsSpotlightOnSettings", Some(1))?,
+                    ExplorerTips => policy(POLICIES, "NoFolderOptions", Some(1))?,
+                    CopilotButton | CopilotNudges => {
+                        policy(
+                            r"Software\Policies\Microsoft\Windows\WindowsCopilot",
+                            "TurnOffWindowsCopilot",
+                            Some(1),
+                        )? || policy(POLICIES, "NoSetTaskbar", Some(1))?
+                    }
+                    StoreSuggestions => policy(
+                        r"Software\Policies\Microsoft\WindowsStore",
+                        "RemoveWindowsStore",
+                        Some(1),
+                    )?,
+                    Highlights => {
+                        policy(SEARCH_POLICY, "EnableDynamicContentInWSB", None)?
+                            || policy(SEARCH_POLICY, "DisableSearch", Some(1))?
+                    }
+                    WindowsTips => policy(CLOUD, "DisableSoftLanding", Some(1))?,
+                    Welcome => policy(
+                        CLOUD,
+                        "DisableWindowsSpotlightWindowsWelcomeExperience",
+                        Some(1),
+                    )?,
+                    FinishSetup => policy(CLOUD, "DisableConsumerAccountStateContent", Some(1))?,
+                    Promotions => policy(CLOUD, "DisableWindowsSpotlightOnActionCenter", Some(1))?,
+                    _ => false,
+                }
+        }
         Group::Mouse => false,
     };
     Ok(if managed {
@@ -198,7 +272,12 @@ pub(super) fn notify(changed: &[Setting]) {
     if changed.iter().any(|s| s.group() == Group::Desktop) {
         shell::desktop_changed();
     }
-    if changed.iter().any(|s| s.group() == Group::Taskbar) {
+    if changed.iter().any(|s| {
+        matches!(
+            s.group(),
+            Group::Taskbar | Group::SearchContent | Group::Suggestions
+        )
+    }) {
         shell::taskbar_changed();
     }
     if changed.iter().any(|s| {

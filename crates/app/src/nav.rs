@@ -9,6 +9,7 @@ use crate::app_text;
 pub enum Page {
     Folders,
     Personalization,
+    Quiet,
     ContextMenu,
     OpenWarning,
     Profiles,
@@ -18,9 +19,10 @@ pub enum Page {
 
 impl Page {
     /// Every page, in the sidebar's order.
-    pub const ALL: [Page; 7] = [
+    pub const ALL: [Page; 8] = [
         Page::Folders,
         Page::Personalization,
+        Page::Quiet,
         Page::ContextMenu,
         Page::OpenWarning,
         Page::Profiles,
@@ -35,6 +37,7 @@ impl Page {
             Page::Personalization => "personalization",
             Page::Profiles => "profiles",
             Page::Changes => "changes",
+            Page::Quiet => "quiet",
             Page::ContextMenu => "context_menu",
             Page::OpenWarning => "open_warning",
             Page::About => "about",
@@ -51,6 +54,7 @@ impl Page {
             Page::Personalization => IconName::Palette,
             Page::Profiles => IconName::BookmarkCheck,
             Page::Changes => IconName::Undo,
+            Page::Quiet => IconName::BellOff,
             Page::ContextMenu => IconName::SquareMenu,
             Page::OpenWarning => IconName::ShieldAlert,
             Page::About => IconName::Info,

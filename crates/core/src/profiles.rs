@@ -43,7 +43,7 @@ pub fn settings() -> impl Iterator<Item = Id> {
     folders::Setting::ALL
         .into_iter()
         .map(Id::Folder)
-        .chain(Setting::ALL.into_iter().map(Id::Personal))
+        .chain(Setting::catalog().map(Id::Personal))
 }
 
 fn options(id: Id) -> &'static [State] {

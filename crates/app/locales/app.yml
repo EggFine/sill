@@ -13,6 +13,13 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  quiet:
+    title:
+      en: "Fewer distractions"
+      zh-CN: "减少打扰"
+    summary:
+      en: "Preview a quieter setup, adjust individual choices, then apply when ready."
+      zh-CN: "用清爽预设选出建议关闭的项目，也可自行调整，核对后应用。"
   profiles:
     title:
       en: "My profiles"
@@ -332,6 +339,15 @@ state:
 
 personal:
   group:
+    suggestions:
+      en: "Suggestions"
+      zh-CN: "推荐"
+    search-content:
+      en: "Search"
+      zh-CN: "搜索"
+    tips:
+      en: "Tips"
+      zh-CN: "系统提示"
     desktop:
       en: "Desktop"
       zh-CN: "桌面"
@@ -345,6 +361,15 @@ personal:
       en: "Mouse"
       zh-CN: "鼠标"
   guide:
+    suggestions:
+      en: "Choose which suggestions appear in Start, Settings and File Explorer."
+      zh-CN: "选择是否在开始菜单、设置和资源管理器中显示推荐。"
+    search-content:
+      en: "Available options depend on your Windows version and region."
+      zh-CN: "可用选项因 Windows 版本和地区而异。关闭搜索亮点不会关闭本地文件搜索。"
+    tips:
+      en: "Keep app and security notifications. Only Windows tips and setup reminders are listed here."
+      zh-CN: "保留应用通知和安全提醒。这里只调整系统提示和设置建议。"
     desktop:
       en: "Show these icons on your desktop. Hiding the Recycle Bin keeps its contents."
       zh-CN: "选择要显示的桌面图标。隐藏回收站不会清空其中的文件。"
@@ -358,6 +383,39 @@ personal:
       en: "Pointer precision changes how far the cursor moves with the speed of your hand."
       zh-CN: "启用后，指针移动的距离会随鼠标移动速度变化。不会调整指针速度滑块。"
   name:
+    start-tips:
+      en: "Tips and app recommendations in Start"
+      zh-CN: "开始菜单中的提示和应用推荐"
+    settings-tips:
+      en: "Suggested content in Settings"
+      zh-CN: "设置中的建议内容"
+    sync-tips:
+      en: "Sync provider messages in File Explorer"
+      zh-CN: "资源管理器中的同步提供商通知"
+    copilot-nudges:
+      en: "Copilot suggestions on the taskbar"
+      zh-CN: "任务栏上的 Copilot 提示"
+    copilot-button:
+      en: "Copilot button on older taskbars"
+      zh-CN: "旧版任务栏的 Copilot 按钮"
+    highlights:
+      en: "Search highlights"
+      zh-CN: "搜索亮点"
+    store-suggestions:
+      en: "Microsoft Store suggestions in Search"
+      zh-CN: "搜索中的 Microsoft Store 建议"
+    windows-tips:
+      en: "Tips while using Windows"
+      zh-CN: "使用 Windows 时显示提示和建议"
+    welcome:
+      en: "Welcome screen after updates"
+      zh-CN: "更新后的 Windows 欢迎体验"
+    finish-setup:
+      en: "Reminders to finish setting up this device"
+      zh-CN: "完成设备设置的提醒"
+    promotions:
+      en: "Promotional notifications from Windows"
+      zh-CN: "Windows 推广通知"
     desktop-pc:
       en: "This PC"
       zh-CN: "此电脑"
@@ -528,3 +586,43 @@ profiles:
   matching:
     en: "All settings match."
     zh-CN: "全部设置均已匹配。"
+
+quiet:
+  preset:
+    en: "Preview quiet preset"
+    zh-CN: "预览清爽预设"
+  preview:
+    en: "Add eligible suggestions and tips across all tabs. Keeps your pending choices."
+    zh-CN: "涵盖三个分组，保留你已做的选择。不会自动应用。"
+  empty:
+    en: "Nothing more to turn off."
+    zh-CN: "没有其他可关闭的项目。"
+
+special:
+  web-suggestions:
+    en: "Web suggestions in Windows Search"
+    zh-CN: "Windows 搜索中的网页建议"
+  web-suggestions-note:
+    en: "Requires administrator approval. Also turns off recent searches in File Explorer. Sign in again to check the effect."
+    zh-CN: "需管理员授权。也会关闭资源管理器搜索框中的最近搜索记录显示。重新登录后查看效果。"
+  hide:
+    en: "Turn off…"
+    zh-CN: "关闭…"
+  restore:
+    en: "Restore…"
+    zh-CN: "还原…"
+  confirm:
+    en: "Turn off %{name}?"
+    zh-CN: "关闭「%{name}」？"
+  undo:
+    en: "Restore %{name}?"
+    zh-CN: "还原「%{name}」？"
+  active:
+    en: "Turned off by Sill"
+    zh-CN: "已由 Sill 关闭"
+  interrupted:
+    en: "An interrupted change needs cleanup."
+    zh-CN: "上次修改中断，请还原以清理备份。"
+  confirm_apply:
+    en: "Continue"
+    zh-CN: "继续"

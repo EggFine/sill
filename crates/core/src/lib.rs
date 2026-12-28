@@ -15,6 +15,7 @@ pub mod folders;
 pub mod open_warning;
 pub mod personalization;
 pub mod profiles;
+pub mod special;
 mod sys;
 
 use std::process::ExitCode;
@@ -55,6 +56,9 @@ fn run_step(name: &str) -> Result<()> {
     } else if let Some(step) = open_warning::Step::from_name(name) {
         step.run()
     } else {
+        if let Some(out) = special::run_step(name) {
+            return out;
+        }
         bail!("unknown step")
     }
 }

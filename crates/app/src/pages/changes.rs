@@ -121,6 +121,7 @@ impl ChangesPage {
             Id::Folder(s) => folders::title(s),
             Id::Personal(s) => personalization::title(s),
             Id::Warning => app_text!("page.open_warning.title"),
+            Id::Special(s) => app_text!(&format!("special.{}", s.id())),
             Id::Menu(presenter, _) => app_text!(
                 "changes.menu",
                 component = match presenter {
@@ -136,7 +137,7 @@ impl ChangesPage {
         let state = |value: State| app_text!(&format!("state.{}", value.id()));
         let scope = match item.id {
             Id::Menu(_, Scope::Machine) => app_text!("changes.machine"),
-            Id::Warning => app_text!("changes.admin"),
+            Id::Warning | Id::Special(_) => app_text!("changes.admin"),
             _ => app_text!("context_menu.scope.user"),
         };
         let mut note = app_text!(

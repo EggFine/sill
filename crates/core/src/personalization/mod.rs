@@ -11,6 +11,9 @@ use windows::Windows;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
+    Suggestions,
+    SearchContent,
+    Tips,
     Desktop,
     Taskbar,
     Appearance,
@@ -18,10 +21,14 @@ pub enum Group {
 }
 
 impl Group {
+    pub const QUIET: [Self; 3] = [Self::Suggestions, Self::SearchContent, Self::Tips];
     pub const ALL: [Self; 4] = [Self::Desktop, Self::Taskbar, Self::Appearance, Self::Mouse];
 
     pub fn id(self) -> &'static str {
         match self {
+            Self::Suggestions => "suggestions",
+            Self::SearchContent => "search-content",
+            Self::Tips => "tips",
             Self::Desktop => "desktop",
             Self::Taskbar => "taskbar",
             Self::Appearance => "appearance",
@@ -32,6 +39,17 @@ impl Group {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Setting {
+    StartTips,
+    SettingsTips,
+    ExplorerTips,
+    CopilotNudges,
+    CopilotButton,
+    Highlights,
+    StoreSuggestions,
+    WindowsTips,
+    Welcome,
+    FinishSetup,
+    Promotions,
     Computer,
     RecycleBin,
     UserFiles,
@@ -49,6 +67,23 @@ pub enum Setting {
 }
 
 impl Setting {
+    pub const QUIET: [Self; 11] = [
+        Self::StartTips,
+        Self::SettingsTips,
+        Self::ExplorerTips,
+        Self::CopilotNudges,
+        Self::CopilotButton,
+        Self::Highlights,
+        Self::StoreSuggestions,
+        Self::WindowsTips,
+        Self::Welcome,
+        Self::FinishSetup,
+        Self::Promotions,
+    ];
+    pub fn catalog() -> impl Iterator<Item = Self> {
+        Self::ALL.into_iter().chain(Self::QUIET)
+    }
+
     pub const ALL: [Self; 14] = [
         Self::Computer,
         Self::RecycleBin,
@@ -68,6 +103,17 @@ impl Setting {
 
     pub fn id(self) -> &'static str {
         match self {
+            Self::StartTips => "start-tips",
+            Self::SettingsTips => "settings-tips",
+            Self::ExplorerTips => "sync-tips",
+            Self::CopilotNudges => "copilot-nudges",
+            Self::CopilotButton => "copilot-button",
+            Self::Highlights => "highlights",
+            Self::StoreSuggestions => "store-suggestions",
+            Self::WindowsTips => "windows-tips",
+            Self::Welcome => "welcome",
+            Self::FinishSetup => "finish-setup",
+            Self::Promotions => "promotions",
             Self::Computer => "desktop-pc",
             Self::RecycleBin => "recycle-bin",
             Self::UserFiles => "user-files",
@@ -97,6 +143,13 @@ impl Setting {
                 Group::Appearance
             }
             Self::Acceleration => Group::Mouse,
+            Self::StartTips
+            | Self::SettingsTips
+            | Self::ExplorerTips
+            | Self::CopilotNudges
+            | Self::CopilotButton => Group::Suggestions,
+            Self::Highlights | Self::StoreSuggestions => Group::SearchContent,
+            Self::WindowsTips | Self::Welcome | Self::FinishSetup | Self::Promotions => Group::Tips,
         }
     }
 
@@ -183,6 +236,24 @@ pub enum Applied {
     Done,
     Failed(String),
     NotRun,
+}
+
+/// Opt-in preview. Never replace a pending edit or implicitly hide a pinned app.
+pub fn quiet_preset(current: impl IntoIterator<Item = (Setting, Status)>) -> Vec<Edit> {
+    current
+        .into_iter()
+        .filter(|(s, v)| {
+            Setting::QUIET.contains(s)
+                && *s != Setting::CopilotButton
+                && v.access == Access::Ready
+                && matches!(v.value, State::On | State::Inherited)
+        })
+        .map(|(setting, status)| Edit {
+            setting,
+            before: status.value,
+            after: State::Off,
+        })
+        .collect()
 }
 
 pub type Report = Vec<(Setting, Applied)>;

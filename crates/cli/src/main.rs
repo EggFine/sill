@@ -11,6 +11,7 @@ use sill_core::changes::{self, ResultKind, State};
 use sill_core::context_menu::{self, Presenter, Style};
 use sill_core::folders::Setting;
 use sill_core::personalization::{self, Access, Applied, Edit, Setting as Personal};
+use sill_core::special::Feature;
 use sill_core::{Outcome, explorer, open_warning};
 
 const USAGE: &str = "\
@@ -21,6 +22,10 @@ Commands:
   folders <name> on|off|restore  Set extensions, hidden, this-pc or recent
   personalize                    List per-user preferences and their choices
   personalize <name> <choice>    Apply one preference (use restore <name> to undo)
+  quiet                          List suggestions, tips and search controls
+  quiet <name> on|off            Set an available per-user preference
+  quiet preset [--confirm]       Preview or apply available suggestions and tips
+  quiet web-suggestions off|restore --confirm   Separate administrator step
   profiles list                  List local profiles
   profiles save NAME [id ...]    Save available settings or the selected ones
   profiles show NAME             Compare with this PC
@@ -51,7 +56,26 @@ fn run(args: &[&str]) -> ExitCode {
     let done = match args {
         ["profiles", rest @ ..] => return profiles::run(rest),
         ["status"] => status().map(|_| Outcome::Set),
-        ["personalize"] => preferences().map(|_| Outcome::Set),
+        ["personalize"] => preferences(&Personal::ALL).map(|_| Outcome::Set),
+        ["quiet"] => preferences(&Personal::QUIET).and_then(|_| {
+            println!("  web-suggestions  {:?} (admin)", Feature::Web.status()?);
+            Ok(Outcome::Set)
+        }),
+        ["quiet", "preset"] | ["quiet", "preset", "--confirm"] => {
+            quiet(args.len() == 3).map(|_| Outcome::Set)
+        }
+        [
+            "quiet",
+            "web-suggestions",
+            action @ ("off" | "restore"),
+            "--confirm",
+        ] => Feature::Web.set(*action == "restore"),
+        ["quiet", name, choice] => {
+            let Some((s, after)) = find_preference(&Personal::QUIET, name, choice) else {
+                return usage();
+            };
+            apply_preference(s, after).map(|()| Outcome::Set)
+        }
         ["personalize", name, choice] => {
             let Some((setting, after)) = preference(name, choice) else {
                 return usage();
@@ -187,7 +211,35 @@ fn restore(name: Option<&str>) -> Result<Outcome> {
 }
 
 fn preference(name: &str, choice: &str) -> Option<(Personal, State)> {
-    let setting = Personal::ALL.into_iter().find(|s| s.id() == name)?;
+    find_preference(&Personal::ALL, name, choice)
+}
+
+fn quiet(apply: bool) -> Result<()> {
+    let mut available = Vec::new();
+    for setting in Personal::QUIET {
+        match setting.status() {
+            Ok(v) if v.access == Access::Ready => available.push((setting, v)),
+            Ok(v) => eprintln!("Skipped {} ({:?})", setting.id(), v.access),
+            Err(e) => eprintln!("Skipped {} ({e:#})", setting.id()),
+        }
+    }
+    let edits = personalization::quiet_preset(available);
+    for e in &edits {
+        println!("{}  {} -> off", e.setting.id(), e.before.id());
+    }
+    println!("{} changes", edits.len());
+    if apply {
+        let mut ok = true;
+        for (s, out) in personalization::apply(&edits) {
+            println!("{}  {out:?}", s.id());
+            ok &= matches!(out, Applied::Done);
+        }
+        ensure!(ok, "some preferences were not applied");
+    }
+    Ok(())
+}
+fn find_preference(settings: &[Personal], name: &str, choice: &str) -> Option<(Personal, State)> {
+    let setting = settings.iter().copied().find(|s| s.id() == name)?;
     let after = setting
         .options()
         .iter()
@@ -219,9 +271,9 @@ fn apply_preference(setting: Personal, after: State) -> Result<()> {
     }
 }
 
-fn preferences() -> Result<()> {
+fn preferences(settings: &[Personal]) -> Result<()> {
     let mut failed = false;
-    for setting in Personal::ALL {
+    for &setting in settings {
         let choices = setting
             .options()
             .iter()
@@ -259,7 +311,7 @@ fn status() -> Result<()> {
         println!("  {:18} {}", s.id(), State::switch(s.status()?).id());
     }
     println!("Personalization");
-    let personal = preferences();
+    let personal = preferences(&Personal::ALL);
     let menu = context_menu::status()?;
     let style = match menu.style {
         Style::Modern => "modern (Windows 11)",
@@ -346,6 +398,8 @@ mod tests {
             &["personalize", "widgets", "center"],
             &["personalize", "unrecognized", "on"],
             &["open-warning", "quiet"],
+            &["quiet", "web-suggestions", "off"],
+            &["quiet", "alignment", "left"],
             &["folders", "bad", "on"],
             &["folders", "hidden", "bad"],
         ] {

@@ -12,6 +12,7 @@ pub enum Id {
     Personal(personalization::Setting),
     Menu(Presenter, Scope),
     Warning,
+    Special(crate::special::Feature),
 }
 
 impl Id {
@@ -24,11 +25,15 @@ impl Id {
             Self::Menu(Presenter::V1, Scope::Machine) => "menu-v1-machine",
             Self::Menu(Presenter::V2, Scope::Machine) => "menu-v2-machine",
             Self::Warning => "open-warning",
+            Self::Special(s) => s.id(),
         }
     }
 
     pub fn needs_admin(self) -> bool {
-        matches!(self, Self::Menu(_, Scope::Machine) | Self::Warning)
+        matches!(
+            self,
+            Self::Menu(_, Scope::Machine) | Self::Warning | Self::Special(_)
+        )
     }
 }
 
@@ -108,6 +113,7 @@ impl Id {
             Self::Personal(s) => s.change(),
             Self::Menu(p, scope) => context_menu::change(p, scope),
             Self::Warning => open_warning::change(),
+            Self::Special(s) => s.change(),
         }
     }
 
@@ -117,6 +123,7 @@ impl Id {
             Self::Personal(s) => s.restore().map(|()| Outcome::Set),
             Self::Menu(p, scope) => context_menu::restore(p, scope),
             Self::Warning => open_warning::restore(),
+            Self::Special(s) => s.set(true),
         }
     }
 }
@@ -133,9 +140,10 @@ fn scan(mut read: impl FnMut(Id) -> Result<Option<Change>>) -> Inventory {
     for id in folders::Setting::ALL
         .into_iter()
         .map(Id::Folder)
-        .chain(personalization::Setting::ALL.into_iter().map(Id::Personal))
+        .chain(personalization::Setting::catalog().map(Id::Personal))
         .chain(menus)
         .chain([Id::Warning])
+        .chain(crate::special::Feature::ALL.map(Id::Special))
     {
         match read(id) {
             Ok(change) => inventory.items.extend(change),

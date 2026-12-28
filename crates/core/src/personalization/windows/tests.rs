@@ -219,3 +219,52 @@ fn unexpected_taskbar_data_and_external_edits_are_left_alone() -> Result<()> {
     assert_eq!(Windows.backup(Search)?.unwrap().original, Some(3));
     Ok(())
 }
+
+#[test]
+fn quiet_controls_respect_machine_policy_and_absent_packages() -> Result<()> {
+    use Setting::*;
+    let _scratch = client()?;
+    assert_eq!(
+        inspect(&Windows, StoreSuggestions)?.status.access,
+        Access::Unsupported
+    );
+    assert_eq!(
+        inspect(&Windows, CopilotButton)?.status.access,
+        Access::Unsupported
+    );
+    registry::write(
+        Machine,
+        SEARCH_POLICY,
+        "EnableDynamicContentInWSB",
+        &Value::dword(1),
+    )?;
+    assert_eq!(
+        inspect(&Windows, Highlights)?.status.access,
+        Access::Managed
+    );
+    let current = Setting::QUIET
+        .into_iter()
+        .map(|s| Ok((s, inspect(&Windows, s)?.status)))
+        .collect::<Result<Vec<_>>>()?;
+    let edits = super::super::quiet_preset(current);
+    assert!(
+        !edits
+            .iter()
+            .any(|e| matches!(e.setting, Highlights | CopilotButton | StoreSuggestions))
+    );
+    assert!(edits.iter().any(|e| e.setting == StartTips));
+    assert!(
+        run(&mut Windows, &edits)
+            .iter()
+            .all(|(_, r)| *r == Applied::Done)
+    );
+    assert_eq!(
+        registry::read(User, CONTENT, "SubscribedContent-310093Enabled")?,
+        Some(Value::dword(0))
+    );
+    for e in edits {
+        restore(&mut Windows, e.setting)?;
+        assert_eq!(inspect(&Windows, e.setting)?.raw, None);
+    }
+    Ok(())
+}

@@ -51,6 +51,7 @@ pub struct Shell {
     profiles: Entity<ProfilesPage>,
     folders: Entity<FoldersPage>,
     personalization: Entity<PersonalizationPage>,
+    quiet: Entity<PersonalizationPage>,
     changes: Entity<ChangesPage>,
     context_menu: Entity<ContextMenuPage>,
     open_warning: Entity<OpenWarningPage>,
@@ -74,6 +75,10 @@ impl Shell {
             cx.new(|cx| PersonalizationPage::new(group, tools.personalization, window, cx));
         cx.observe(&personalization, |_, _, cx| cx.notify())
             .detach();
+        let quiet = cx.new(|cx| {
+            PersonalizationPage::new(Group::Suggestions, tools.personalization, window, cx)
+        });
+        cx.observe(&quiet, |_, _, cx| cx.notify()).detach();
         let profiles = cx.new(|cx| ProfilesPage::new(tools.profiles, window, cx));
         cx.observe(&profiles, |_, _, cx| cx.notify()).detach();
         if page == Page::Profiles {
@@ -86,6 +91,7 @@ impl Shell {
         Self {
             page,
             personalization,
+            quiet,
             profiles,
             folders: cx.new(|cx| FoldersPage::new(tools.folders, window, cx)),
             changes,
@@ -103,6 +109,7 @@ impl Shell {
             // A change or restore on another page may have invalidated
             // this page's snapshot without the window losing focus.
             match page {
+                Page::Quiet => self.quiet.update(cx, |v, cx| v.read(window, cx)),
                 Page::Personalization => self
                     .personalization
                     .update(cx, |view, cx| view.read(window, cx)),
@@ -188,7 +195,10 @@ impl Shell {
             .map(|page| {
                 NavItem::new(page.id(), page.icon(), page.title())
                     .active(page == self.page)
-                    .dirty(page == Page::Personalization && self.personalization.read(cx).pending())
+                    .dirty(
+                        page == Page::Personalization && self.personalization.read(cx).pending()
+                            || page == Page::Quiet && self.quiet.read(cx).pending(),
+                    )
             })
             .collect();
         Sidebar::new(&self.nav_scroll)
@@ -205,6 +215,8 @@ impl Shell {
         let page = self.page;
         let actions = if page == Page::Personalization {
             self.personalization.update(cx, |view, cx| view.actions(cx))
+        } else if page == Page::Quiet {
+            self.quiet.update(cx, |v, cx| v.actions(cx))
         } else if page == Page::Profiles {
             self.profiles.update(cx, |view, cx| view.actions(cx))
         } else {
@@ -221,6 +233,7 @@ impl Shell {
                     .child(page.summary()),
             );
         let body = match page {
+            Page::Quiet => self.quiet.clone().into_any_element(),
             Page::Personalization => self.personalization.clone().into_any_element(),
             Page::Folders => self.folders.clone().into_any_element(),
             Page::Profiles => self.profiles.clone().into_any_element(),
@@ -373,7 +386,11 @@ mod tests {
             Personal::Alignment => State::Center,
             Personal::Search => State::Icon,
             Personal::SystemTheme | Personal::AppsTheme => State::Light,
-            Personal::RecycleBin
+            Personal::StartTips
+            | Personal::WindowsTips
+            | Personal::Highlights
+            | Personal::CopilotButton
+            | Personal::RecycleBin
             | Personal::TaskView
             | Personal::Transparency
             | Personal::Animation
@@ -430,6 +447,8 @@ mod tests {
             },
         },
         personalization: personalization::Tool {
+            extra: |_| Ok(sill_core::special::Status::Available),
+            set_extra: |_, _| Ok(Outcome::Declined),
             read: |s| {
                 let value = fake(|f| {
                     f.preferences
@@ -775,6 +794,24 @@ mod tests {
         assert_eq!(fake(|f| f.edits.clone()), [Setting::Extensions]);
     }
 
+    #[gpui_kit::test]
+    async fn quiet_preset_is_a_preview_and_skips_pinned_buttons(cx: &mut TestAppContext) {
+        let (window, _shell) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-quiet", cx);
+        click("quiet-preset", cx);
+        assert!(fake(|f| f.preferences.is_empty()));
+        click("remove-highlights", cx);
+        click("personal-apply", cx);
+        assert_eq!(
+            fake(|f| f.preferences.clone()),
+            [
+                (Personal::StartTips, State::Off),
+                (Personal::WindowsTips, State::Off)
+            ]
+        );
+    }
     fn choose_group(window: &mut Window, group: &'static str, cx: &mut App) {
         use gpui_kit::{ElementId, SharedString};
         window.click(
