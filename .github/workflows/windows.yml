@@ -107,6 +107,7 @@ jobs:
           name: Sill-windows-x64
           path: portable
       - name: Check the shipped x64 tools on Windows 11
+        id: baseline
         run: |
           if (Test-Path 'HKCU:\Software\Sill\Backup','HKLM:\Software\Sill\Backup' | Where-Object { $_ }) {
             throw "Expected a clean runner before the read-only check"
@@ -118,6 +119,7 @@ jobs:
         timeout-minutes: 4
         run: ./scripts/window-check.ps1 -Program ./portable/sill.exe
       - name: Check that opening the app left settings and backups unchanged
+        if: "!cancelled() && steps.baseline.outcome == 'success'"
         run: |
           ./portable/check-windows11.ps1 -Compare before.json
           if (Test-Path 'HKCU:\Software\Sill\Backup','HKLM:\Software\Sill\Backup' | Where-Object { $_ }) {
