@@ -83,7 +83,17 @@ cargo test --workspace --locked
 cargo build --workspace --profile dist --locked
 ```
 
-核心库在 [crates/core](crates/core)，每个工具独立检测、应用、还原，不依赖界面。[桌面程序](crates/app) 与 [命令行](crates/cli) 共用核心库。测试使用模拟工具和 HKCU\Software\SillTest 下的临时键。发布构建在 target/dist 目录。
+核心库在 [crates/core](crates/core)，每个工具独立检测、应用、还原，不依赖界面。[桌面程序](crates/app) 与 [命令行](crates/cli) 共用核心库。测试使用模拟工具和 HKCU\Software\SillTest 下的临时键。CI 在 Windows Server 上构建 x64 便携包，在 Windows 11 ARM64 上运行核心库测试，并通过系统的 x64 兼容支持检查同一个便携包。发布构建在 target/dist 目录。
+
+## Windows 11 还原检查
+
+便携包附带 `check-windows11.ps1`。它校验两个程序，独立读取任务栏注册表值并与命令行的四项结果交叉核对。仅使用只读查询，不修改系统设置、不请求提权、不上传数据。以下步骤适用于允许执行该脚本的 Windows 11 测试账户。
+
+1. 在解压目录打开普通权限的 PowerShell，运行 `.\check-windows11.ps1 -Save .\before.json`。它新建一份本地记录，不覆盖已有文件。
+2. 在 Sill 中选择不同分组的设置，先取消一次，再执行 `.\check-windows11.ps1 -Compare .\before.json`。确认一致后，应用一组修改，观察实际效果。用「我的修改」只还原这次改动的条目。
+3. 保存工作，注销并重新登录同一测试账户。在同一目录用相同权限再次运行 `.\check-windows11.ps1 -Compare .\before.json`。有差异时会列出项目名，脚本不会尝试修复。也可在还原前后分别保存不同的记录来检查注销后的变化。
+
+记录包括 Windows 版本、是否具备管理员权限、14 项个性化设置及其存储值、鼠标阈值和速度、Sill 修改列表。请将文件保留在本地。比对相同仅说明这些记录一致，仍需观察实际桌面、任务栏和权限弹窗。
 
 ## 发布检查
 

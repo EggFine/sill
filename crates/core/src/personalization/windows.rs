@@ -3,11 +3,15 @@
 
 use anyhow::{Context as _, Result, ensure};
 
+#[cfg(not(test))]
+use crate::sys::registry;
+#[cfg(test)]
+use tests::registry;
+
 use super::{Access, Backup, Group, Setting, Store};
 use crate::sys::{
     preferences,
     registry::{
-        self,
         Hive::{Machine, User},
         Value,
     },
@@ -208,15 +212,4 @@ pub(super) fn notify(changed: &[Setting]) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn taskbar_options_are_gated_by_build() {
-        assert!(!supports_taskbar(Setting::Alignment, 19045, 9000));
-        assert!(supports_taskbar(Setting::Alignment, 22000, 0));
-        assert!(!supports_taskbar(Setting::Search, 22621, 1343));
-        assert!(supports_taskbar(Setting::Search, 22621, 1344));
-        assert!(supports_taskbar(Setting::Search, 26100, 0));
-    }
-}
+mod tests;
