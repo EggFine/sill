@@ -45,12 +45,24 @@ struct Args {
     mode: Option<Mode>,
     page: Option<Page>,
     group: Option<Group>,
+    file: Option<(std::path::PathBuf, bool)>,
 }
 
 impl Args {
     fn from_env() -> Self {
         let mut args = Args::default();
-        for arg in std::env::args().skip(1) {
+        let params = std::env::args_os().skip(1).collect::<Vec<_>>();
+        if let [flag, path] = params.as_slice()
+            && (flag == "--inspect-path" || flag == "--hash-path")
+        {
+            let path = std::path::PathBuf::from(path);
+            if path.is_absolute() {
+                args.file = Some((path, flag == "--hash-path"));
+                args.page = Some(Page::Files);
+            }
+            return args;
+        }
+        for arg in params.iter().filter_map(|v| v.to_str()) {
             if let Some(lang) = arg.strip_prefix("--lang=") {
                 args.locale = Some(lang.to_string());
             } else if let Some(id) = arg.strip_prefix("--page=") {
@@ -101,7 +113,13 @@ fn main() -> ExitCode {
             let group = args.group.unwrap_or(Group::Desktop);
             // The window opens asynchronously; dropping this task would cancel it.
             let opening = gpui_kit::open_window(options, cx, move |window, cx| {
-                cx.new(|cx| Shell::new(page, group, Tools::WINDOWS, window, cx))
+                cx.new(|cx| {
+                    let shell = Shell::new(page, group, Tools::WINDOWS, window, cx);
+                    if let Some((path, hash)) = args.file {
+                        shell.open_file(path, hash, window, cx);
+                    }
+                    shell
+                })
             });
             cx.spawn(async move |cx| {
                 if let Err(err) = opening.await {

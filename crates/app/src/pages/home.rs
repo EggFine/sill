@@ -102,6 +102,9 @@ fn links() -> Vec<Link> {
 }
 fn matches_query(link: &Link, query: &str) -> bool {
     let extra = match link.key {
+        "batch" => {
+            "重复 文件 整理 文件夹 空间 批量重命名 正则 rename batch regex duplicate size disk folder"
+        }
         "clipboard" => "复制 粘贴 纯文本 剪贴板 历史 去重 clipboard plain text paste copy",
         "studio" => "布局库 显示器 多窗口 映射 拖动 还原 layouts monitors arrange",
         "scenes" => "模式 场景 一键 办公 游戏 影音 设备联动 work office game movie profile",

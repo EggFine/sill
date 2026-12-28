@@ -6,7 +6,7 @@
 
 正式版可从 [GitHub Releases](https://github.com/EggFine/sill/releases) 下载。试用预览版时，在 [Windows 构建记录](https://github.com/EggFine/sill/actions/workflows/windows.yml) 中选取通过检查的版本，登录 GitHub 后下载 **Sill-windows-x64**。解压后运行 `sill.exe` 打开桌面程序。命令行工具为 `sill-cli.exe`。压缩包附带两个程序的 SHA-256 校验值、说明和许可证。
 
-Sill 1.8 面向 Windows 11 x64。首次使用时建议从首页的只读检查开始。程序平时以普通用户权限运行，设置需要管理员授权时才会单独询问。删除程序不会自动还原系统设置，请先在「我的修改」中还原需要撤销的项目。
+Sill 1.9 面向 Windows 11 x64。首次使用时建议从首页的只读检查开始。程序平时以普通用户权限运行，设置需要管理员授权时才会单独询问。删除程序不会自动还原系统设置，请先在「我的修改」中还原需要撤销的项目。
 
 | 页面 | 功能 |
 | --- | --- |
@@ -173,6 +173,18 @@ Sill 1.8 面向 Windows 11 x64。首次使用时建议从首页的只读检查�
     sill-cli file info "C:\Data\example.zip"
     sill-cli file hash "C:\Data\example.zip"
     sill-cli file compare "C:\Data\example.zip" "D:\Backup\example.zip"
+
+## 文件夹工具
+
+拖入或选择一个文件夹。「分析空间」统计逻辑大小，按一级子目录排序。「查找重复文件」先比较大小再读取 SHA-256，按相同内容分组。递归最多检查 20,000 项，跳过链接和无法访问的项目。文件可能包含硬链接或云文件，扫描可能触发下载。不会删除文件，报告中的大小不能视为可释放空间。
+
+「批量重命名」仅处理本层普通文件名，含扩展名。区分大小写，正则替换支持 $1 等捕获组引用。先预览并核对，确认后才写入。目标已存在、名称不合法、内容已变或记录过大时会停止，不覆盖文件。最多 256 项。先保留原路径、新名称和内容校验值，再逐个改名。失败或意外退出后重新进入页面，按最近批次撤销。手动改动造成冲突时请先确认文件，放弃记录不会还原文件。历史上限为 12 批及本地记录容量限制。请勿在正在同步的目录同时执行其他文件操作。
+
+当前用户可选添加资源管理器经典菜单的占用查询和文件 SHA-256 入口。程序不会接管已有的同名项。移动或删除 Sill 前请从此页移除菜单。
+
+    sill-cli file space "D:\Work"
+    sill-cli file duplicates "D:\Work"
+    sill-cli file preview "D:\Work" "^IMG_" "旅行-" --regex
 
 ## 启动项管理
 

@@ -13,6 +13,13 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  batch:
+    title:
+      en: "Folder tools"
+      zh-CN: "文件夹工具"
+    summary:
+      en: "Preview file renames, measure folders or compare file contents."
+      zh-CN: "预览批量重命名，分析空间占用，查找内容相同的文件。"
   clipboard:
     title:
       en: "Clipboard"
@@ -1610,3 +1617,104 @@ clip:
   hotkey:
     en: "Plain paste is on"
     zh-CN: "纯文本粘贴已开启"
+
+batch:
+  path:
+    en: "Paste or drop one folder"
+    zh-CN: "粘贴或拖入一个文件夹"
+  duplicates:
+    en: "Find duplicates"
+    zh-CN: "查找重复文件"
+  space:
+    en: "Analyze space"
+    zh-CN: "分析空间"
+  search:
+    en: "Find"
+    zh-CN: "查找"
+  replace:
+    en: "Replace with"
+    zh-CN: "替换为"
+  regex:
+    en: "Regular expression"
+    zh-CN: "正则表达式"
+  help:
+    en: "Rename files in this folder only, including extensions. Use $1 for a capture. Matches are case-sensitive. Up to 256 changes."
+    zh-CN: "仅重命名本层文件，包含扩展名。区分大小写，正则捕获组可用 $1 引用。每次最多 256 项。"
+  hint:
+    en: "Scans up to 20,000 entries. Skips links. Content checks may download cloud files. Equal content can include hard links. No files are deleted."
+    zh-CN: "最多检查 20,000 个条目，跳过链接。读取内容可能触发云盘下载。相同内容也可能来自硬链接，不会删除任何文件。"
+  preview:
+    en: "Preview renames"
+    zh-CN: "预览重命名"
+  apply:
+    en: "Rename %{count} files"
+    zh-CN: "重命名 %{count} 个文件"
+  confirm:
+    en: "Only the listed names will change. Original names, folder paths and checksums stay in local undo history."
+    zh-CN: "只修改列表中的名称。原文件名、文件夹路径和校验值会保存在本机撤销记录中。"
+  undo:
+    en: "Undo latest batch"
+    zh-CN: "撤销最近一批"
+  undo_note:
+    en: "Restore original names in reverse order? Files with changed contents or conflicting names block the operation."
+    zh-CN: "按逆序还原原文件名？内容改变或文件名冲突会阻止操作。"
+  forget:
+    en: "Forget latest"
+    zh-CN: "放弃最近记录"
+  forget_note:
+    en: "Remove the latest undo record? This keeps the files as they are and cannot be undone."
+    zh-CN: "放弃最近一批的撤销信息？文件保持原样，放弃后无法找回记录。"
+  history:
+    en: "Undo history · %{count} batches"
+    zh-CN: "撤销记录 · %{count} 批"
+  status:
+    en: "%{files} files · %{bytes} · %{skip} skipped"
+    zh-CN: "%{files} 个文件 · %{bytes} · 跳过 %{skip} 项"
+  limit:
+    en: "Scan limit reached. Results are incomplete."
+    zh-CN: "已达到扫描上限，结果不完整。"
+  root:
+    en: "Files at this level"
+    zh-CN: "本层文件"
+  none:
+    en: "No matches."
+    zh-CN: "没有匹配项。"
+  menu:
+    en: "Explorer context menu"
+    zh-CN: "资源管理器右键菜单"
+  enable:
+    en: "Add menu items"
+    zh-CN: "添加菜单项"
+  disable:
+    en: "Remove menu items"
+    zh-CN: "移除菜单项"
+  menu_note:
+    en: "Add usage and SHA-256 commands under Show more options for this account. Remove them before moving Sill."
+    zh-CN: "为当前账户在「显示更多选项」中添加占用查询和 SHA-256 命令。移动 Sill 前请先移除。"
+  remove_note:
+    en: "Remove only the entries created by Sill?"
+    zh-CN: "只移除由 Sill 创建的菜单项？"
+  rename:
+    en: "Batch rename"
+    zh-CN: "批量重命名"
+  abort:
+    en: "Stop after this file"
+    zh-CN: "处理完当前文件后停止"
+  busy:
+    en: "Working in the background…"
+    zh-CN: "正在后台处理…"
+  next:
+    en: "Next"
+    zh-CN: "下一页"
+  prev:
+    en: "Previous"
+    zh-CN: "上一页"
+  remaining:
+    en: "Showing %{start}–%{end} of %{all}"
+    zh-CN: "第 %{start}–%{end} 项，共 %{all} 项"
+  finished:
+    en: "Completed"
+    zh-CN: "操作已完成"
+  show:
+    en: "Review latest batch"
+    zh-CN: "查看最近记录"

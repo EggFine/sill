@@ -78,7 +78,7 @@ pub struct Coverage {
 }
 const FILE_LIMIT: usize = 512;
 const ENTRY_LIMIT: usize = 2048;
-fn link(meta: &fs::Metadata) -> bool {
+pub(crate) fn link(meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;

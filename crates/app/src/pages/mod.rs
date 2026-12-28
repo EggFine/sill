@@ -2,6 +2,7 @@
 
 pub mod audio;
 pub mod automation;
+pub mod batch;
 pub mod changes;
 pub mod clipboard;
 pub mod context_menu;

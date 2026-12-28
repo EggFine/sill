@@ -13,6 +13,7 @@ use neo_ui::{
 use crate::nav::Page;
 use crate::pages::audio::{self, AudioPage};
 use crate::pages::automation::{self, AutomationPage};
+use crate::pages::batch::{self, BatchPage};
 use crate::pages::changes::{self, ChangesPage};
 use crate::pages::clipboard::{self, ClipboardPage};
 use crate::pages::context_menu::{self, ContextMenuPage};
@@ -39,6 +40,7 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub batch: batch::Tool,
     pub clipboard: clipboard::Tool,
     pub control: control::Tool,
     pub studio: studio::Tool,
@@ -61,6 +63,7 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        batch: batch::Tool::WINDOWS,
         clipboard: clipboard::Tool::WINDOWS,
         control: control::Tool::WINDOWS,
         studio: studio::Tool::WINDOWS,
@@ -83,6 +86,7 @@ impl Tools {
 }
 
 pub struct Shell {
+    batch: Entity<BatchPage>,
     clipboard: Entity<ClipboardPage>,
     tools: Tools,
     center: control::Host,
@@ -168,6 +172,10 @@ impl Shell {
         if page == Page::Clipboard {
             clipboard.update(cx, |v, cx| v.read(window, cx));
         }
+        let batch = cx.new(|_| BatchPage::new(tools.batch));
+        if page == Page::Batch {
+            batch.update(cx, |v, cx| v.read(window, cx));
+        }
         let audio = cx.new(|_| AudioPage::new(tools.audio));
         if page == Page::Audio {
             audio.update(cx, |v, cx| v.read(window, cx));
@@ -250,6 +258,7 @@ impl Shell {
         .detach();
         let view = Self {
             page,
+            batch,
             clipboard,
             tools,
             center: Default::default(),
@@ -295,6 +304,16 @@ impl Shell {
         }
     }
 
+    pub fn open_file(
+        &self,
+        path: std::path::PathBuf,
+        hash: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.files
+            .update(cx, |v, cx| v.open_path(path, hash, w, cx));
+    }
     fn panel(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.center.opening {
             return;
@@ -371,6 +390,7 @@ impl Shell {
             match page {
                 Page::Studio => self.studio.update(cx, |v, cx| v.read(window, cx)),
                 Page::Clipboard => self.clipboard.update(cx, |v, cx| v.read(window, cx)),
+                Page::Batch => self.batch.update(cx, |v, cx| v.read(window, cx)),
                 Page::Home => self.home.update(cx, |v, cx| v.read(window, cx)),
                 Page::Advanced => self.advanced.update(cx, |v, cx| v.read(window, cx)),
                 Page::Quiet => self.quiet.update(cx, |v, cx| v.read(window, cx)),
@@ -564,6 +584,7 @@ impl Shell {
         let body = match page {
             Page::Studio => self.studio.clone().into_any_element(),
             Page::Clipboard => self.clipboard.clone().into_any_element(),
+            Page::Batch => self.batch.clone().into_any_element(),
             Page::Home => self.home.clone().into_any_element(),
             Page::Advanced => self.advanced.clone().into_any_element(),
             Page::Quiet => self.quiet.clone().into_any_element(),
@@ -765,6 +786,7 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        batch: crate::pages::batch::Tool::TEST,
         clipboard: crate::pages::clipboard::Tool::TEST,
         control: crate::pages::control::Tool::TEST,
         studio: crate::pages::studio::Tool::TEST,
@@ -1511,6 +1533,22 @@ mod tests {
         click("scene-back", cx);
         click("scene-delete-0", cx);
         click("confirm-no", cx);
+    }
+    #[gpui_kit::test]
+    async fn folder_reports_run_only_with_explicit_input(cx: &mut TestAppContext) {
+        let (window, shell) = open(cx).await;
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_bottom()
+        });
+        step(window, cx, |w, cx| w.click("neo-settings-nav-batch", cx));
+        step(window, cx, |w, cx| w.click("space", cx));
+        step(window, cx, |w, cx| w.click("pick-folder", cx));
+        cx.simulate_path_prompt_response(|_| Some(vec![r"C:\demo".into()]));
+        cx.run_until_parked();
+        step(window, cx, |w, cx| w.click("duplicates", cx));
+        step(window, cx, |w, _| {
+            assert!(w.try_find("apply-batch").is_none())
+        });
     }
     #[gpui_kit::test]
     async fn clipboard_navigation_does_not_read_or_capture(cx: &mut TestAppContext) {
