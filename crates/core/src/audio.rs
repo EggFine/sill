@@ -47,6 +47,7 @@ struct Backups {
 pub struct Panel {
     pub state: Snapshot,
     backups: Backups,
+    previous: Option<Defaults>,
 }
 const BACKUP: &str = "Audio-v1";
 pub fn key(device: &str, session: Option<&str>) -> String {
@@ -60,6 +61,7 @@ pub fn key(device: &str, session: Option<&str>) -> String {
 pub fn scan() -> Result<Panel> {
     Ok(Panel {
         state: system::scan()?,
+        previous: local::get("PreviousPlayback-v1").unwrap_or_default(),
         backups: local::get(BACKUP)?.unwrap_or_default(),
     })
 }
@@ -73,6 +75,15 @@ pub enum Action {
     RestoreLevel(usize),
 }
 impl Panel {
+    pub fn previous(&self) -> Option<Action> {
+        let old = self.previous.as_ref()?;
+        let now = self.state.defaults.as_ref()?;
+        if self.output_conflict() || now == old {
+            return None;
+        }
+        let index = |id: &str| self.state.outputs.iter().position(|o| o.id == id);
+        Some(Action::Roles(index(&old.console)?, index(&old.media)?))
+    }
     pub fn output_saved(&self) -> bool {
         self.backups.output.is_some()
     }
@@ -264,6 +275,11 @@ pub fn apply(displayed: &Panel, action: Action) -> Result<()> {
     if plan.next != staged {
         local::put(BACKUP, &plan.next)?;
     }
+    if let Change::Output(before, after) = &plan.change
+        && before != after
+    {
+        local::put("PreviousPlayback-v1", before)?;
+    }
     home::record("audio", if restoring { "restore" } else { "apply" });
     Ok(())
 }
@@ -271,6 +287,18 @@ pub fn apply(displayed: &Panel, action: Action) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn previous_playback_is_role_specific_and_requires_both_devices() {
+        let mut p = panel();
+        assert!(p.previous().is_none());
+        p.previous = Some(Defaults {
+            console: "B".into(),
+            media: "C".into(),
+        });
+        assert_eq!(p.previous(), Some(Action::Roles(1, 2)));
+        p.state.outputs.pop();
+        assert!(p.previous().is_none());
+    }
     fn panel() -> Panel {
         let mut p = Panel::default();
         p.state.outputs = ["A", "B", "C"]

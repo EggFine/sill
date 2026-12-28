@@ -60,6 +60,9 @@ unsafe extern "system" fn collect_screen(h: HMONITOR, _: HDC, _: *mut RECT, data
     BOOL(1)
 }
 fn describe(h: HWND) -> Option<Window> {
+    identify(h, false)
+}
+pub(super) fn identify(h: HWND, allow_zoom: bool) -> Option<Window> {
     let mut pid = 0;
     let mut bounds = RECT::default();
     let mut cloak = 0u32;
@@ -69,7 +72,7 @@ fn describe(h: HWND) -> Option<Window> {
     let (screen, len) = unsafe {
         if !IsWindowVisible(h).as_bool()
             || IsIconic(h).as_bool()
-            || IsZoomed(h).as_bool()
+            || (!allow_zoom && IsZoomed(h).as_bool())
             || IsHungAppWindow(h).as_bool()
             || GetWindow(h, GW_OWNER).is_ok()
             || GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0

@@ -15,6 +15,7 @@ use crate::pages::audio::{self, AudioPage};
 use crate::pages::automation::{self, AutomationPage};
 use crate::pages::changes::{self, ChangesPage};
 use crate::pages::context_menu::{self, ContextMenuPage};
+use crate::pages::control;
 use crate::pages::files::{self, FilesPage};
 use crate::pages::folders::{self, FoldersPage};
 use crate::pages::home::{self, HomePage, Route};
@@ -37,6 +38,7 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub control: control::Tool,
     pub studio: studio::Tool,
     pub automation: automation::Tool,
     pub quick: quick::Tool,
@@ -57,6 +59,7 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        control: control::Tool::WINDOWS,
         studio: studio::Tool::WINDOWS,
         automation: automation::Tool::WINDOWS,
         quick: quick::Tool::WINDOWS,
@@ -77,6 +80,8 @@ impl Tools {
 }
 
 pub struct Shell {
+    tools: Tools,
+    center: control::Host,
     studio: Entity<StudioPage>,
     automation: Entity<AutomationPage>,
     quick: Entity<QuickPage>,
@@ -173,7 +178,9 @@ impl Shell {
         let quick = cx.new(|_| QuickPage::new(tools.quick));
         quick.update(cx, |v, cx| v.read(window, cx));
         cx.subscribe_in(&quick, window, |this, _, event: &quick::Open, w, cx| {
-            if event.0 == Page::Home {
+            if event.0 == Page::Quick {
+                this.panel(w, cx);
+            } else if event.0 == Page::Home {
                 this.search(w, cx);
             } else {
                 this.open(event.0, w, cx);
@@ -226,8 +233,16 @@ impl Shell {
             }
         })
         .detach();
+        cx.on_release(|this, cx| {
+            if let Some(handle) = this.center.handle {
+                let _ = handle.update(cx, |_, w, _| w.remove_window());
+            }
+        })
+        .detach();
         let view = Self {
             page,
+            tools,
+            center: Default::default(),
             studio,
             updates,
             home,
@@ -270,6 +285,48 @@ impl Shell {
         }
     }
 
+    fn panel(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.center.opening {
+            return;
+        }
+        if let Some(h) = self.center.handle
+            && h.update(cx, |_, w, _| (self.tools.quick.show)(w)).is_ok()
+        {
+            return;
+        }
+        self.center.opening = true;
+        let opening = control::Center::open(self.tools, self.center.lease.clone(), cx);
+        cx.spawn_in(w, async move |view, cx| {
+            let result = opening.await;
+            let _ = view.update_in(cx, |this, w, cx| {
+                this.center.opening = false;
+                if let Ok((handle, center)) = result {
+                    this.center.handle = Some(handle);
+                    cx.subscribe_in(&center, w, |this, _, go: &control::Go, w, cx| {
+                        if let Some(h) = this.center.handle.take() {
+                            let _ = h.update(cx, |_, panel, _| panel.remove_window());
+                        }
+                        (this.tools.quick.show)(w);
+                        if go.0 == Page::Home {
+                            this.search(w, cx)
+                        } else {
+                            this.open(go.0, w, cx)
+                        }
+                        if let Some(name) = &go.1 {
+                            this.scenes
+                                .update(cx, |v, cx| v.review_scene(name.clone(), w, cx));
+                        }
+                    })
+                    .detach();
+                } else {
+                    (this.tools.quick.show)(w);
+                    this.open(Page::Quick, w, cx);
+                    this.quick.update(cx, |v, cx| v.failed(cx));
+                }
+            });
+        })
+        .detach();
+    }
     fn navigate(&mut self, route: &Route, w: &mut Window, cx: &mut Context<Self>) {
         self.focus.focus(w, cx);
         if let Some(name) = &route.profile {
@@ -682,6 +739,7 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        control: crate::pages::control::Tool::TEST,
         studio: crate::pages::studio::Tool::TEST,
         automation: crate::pages::automation::Tool {
             enabled: || Ok(false),
@@ -1426,6 +1484,20 @@ mod tests {
         click("scene-back", cx);
         click("scene-delete-0", cx);
         click("confirm-no", cx);
+    }
+    #[gpui_kit::test]
+    async fn control_panel_opens_once_and_returns_to_selected_tool(cx: &mut TestAppContext) {
+        let (window, shell) = open(cx).await;
+        step(window, cx, |w, cx| w.click("neo-settings-nav-quick", cx));
+        step(window, cx, |w, cx| w.click("open-center", cx));
+        let panel = cx.update(|cx| shell.read(cx).center.handle.unwrap());
+        step(window, cx, |w, cx| w.click("open-center", cx));
+        assert_eq!(cx.update(|cx| shell.read(cx).center.handle), Some(panel));
+        step(panel, cx, |w, cx| w.click("reorder", cx));
+        step(panel, cx, |w, cx| w.click("reorder", cx));
+        step(panel, cx, |w, cx| w.click("control-files", cx));
+        assert_eq!(cx.update(|cx| shell.read(cx).page), Page::Files);
+        assert_eq!(fake(|f| f.volume), 50);
     }
     #[gpui_kit::test]
     async fn unrelated_page_does_not_query_folder_settings(cx: &mut TestAppContext) {

@@ -1,6 +1,7 @@
 //! What Sill asks of Windows itself, and the only place with `unsafe`.
 
 pub mod audio;
+pub mod controls;
 pub mod feature;
 pub mod files;
 pub mod hotkey;

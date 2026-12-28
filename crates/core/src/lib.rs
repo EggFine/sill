@@ -12,6 +12,7 @@ pub mod audio;
 pub mod automation;
 pub mod changes;
 pub mod context_menu;
+pub mod controls;
 mod enhancements;
 pub mod explorer;
 pub mod files;

@@ -140,8 +140,14 @@ impl QuickPage {
             this.sync_tray(w, cx);
         }));
     }
+    pub fn failed(&mut self, cx: &mut Context<Self>) {
+        self.error = Some(app_text!("control.failed"));
+        cx.notify();
+    }
     fn open(&self, page: Page, w: &Window, cx: &mut Context<Self>) {
-        (self.tool.show)(w);
+        if page != Page::Quick {
+            (self.tool.show)(w);
+        }
         cx.emit(Open(page));
     }
     fn bind(&mut self, prefs: &Preferences, w: &Window, cx: &mut Context<Self>) -> Result<()> {
@@ -244,7 +250,13 @@ impl Render for QuickPage {
         if let Some(tray) = &self.tray {
             tray.update_menu(menu());
         }
-        let mut shortcuts = h_flex().w_full().flex_wrap().gap_2();
+        let mut shortcuts = h_flex().w_full().flex_wrap().gap_2().child(
+            Button::new("open-center")
+                .primary()
+                .small()
+                .label(app_text!("control.open"))
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(Open(Page::Quick)))),
+        );
         for &page in &TARGETS[1..] {
             shortcuts = shortcuts.child(
                 Button::new(SharedString::from(format!("jump-{}", page.id())))

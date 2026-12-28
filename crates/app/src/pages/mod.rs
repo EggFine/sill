@@ -4,6 +4,7 @@ pub mod audio;
 pub mod automation;
 pub mod changes;
 pub mod context_menu;
+pub mod control;
 pub mod files;
 pub mod folders;
 pub mod home;

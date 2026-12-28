@@ -1479,3 +1479,59 @@ studio:
   namehint:
     en: "Enter a new name in the field above."
     zh-CN: "在上方输入新名称。"
+
+control:
+  finish:
+    en: "Done"
+    zh-CN: "完成排序"
+  panel:
+    en: "Control center"
+    zh-CN: "快捷控制中心"
+  open:
+    en: "Open panel"
+    zh-CN: "打开面板"
+  main:
+    en: "Full settings"
+    zh-CN: "完整设置"
+  previous:
+    en: "Previous playback device"
+    zh-CN: "上一次播放设备"
+  keep:
+    en: "Keep screen and PC awake"
+    zh-CN: "保持屏幕和电脑唤醒"
+  min:
+    en: "%{n} min"
+    zh-CN: "%{n} 分钟"
+  end:
+    en: "Stop · %{n} min left"
+    zh-CN: "停止 · 剩余 %{n} 分钟"
+  pin:
+    en: "Pin on top"
+    zh-CN: "窗口置顶"
+  unpin:
+    en: "Unpin"
+    zh-CN: "取消置顶"
+  owned:
+    en: "Pinned by another app"
+    zh-CN: "其他应用已置顶"
+  list:
+    en: "Always on top"
+    zh-CN: "窗口置顶"
+  order:
+    en: "Reorder shortcuts"
+    zh-CN: "排列快捷入口"
+  raise:
+    en: "Move up"
+    zh-CN: "上移"
+  theme:
+    en: "Toggle Sill theme"
+    zh-CN: "切换 Sill 明暗模式"
+  more:
+    en: "Pin a window"
+    zh-CN: "选择要置顶的窗口"
+  none:
+    en: "No eligible window. Switch to an app, then open this panel with a hotkey."
+    zh-CN: "没有可操作的窗口。切换到目标应用后用快捷键打开面板。"
+  failed:
+    en: "Could not open the panel. Try again from Quick actions."
+    zh-CN: "无法打开面板，请从快捷操作重试。"
