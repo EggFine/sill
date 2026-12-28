@@ -102,6 +102,7 @@ fn links() -> Vec<Link> {
 }
 fn matches_query(link: &Link, query: &str) -> bool {
     let extra = match link.key {
+        "scenes" => "模式 场景 一键 办公 游戏 影音 设备联动 work office game movie profile",
         "about" => "版本 软件更新 升级 自动更新 version release update download",
         "files" => "长路径 占用 文件锁 比较 校验 哈希 lock hash sha256 path compare",
         "layouts" => {

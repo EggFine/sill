@@ -16,6 +16,7 @@ pub enum Page {
     Audio,
     Layouts,
     Files,
+    Scenes,
     ContextMenu,
     OpenWarning,
     Profiles,
@@ -25,7 +26,7 @@ pub enum Page {
 
 impl Page {
     /// Every page, in the sidebar's order.
-    pub const ALL: [Page; 14] = [
+    pub const ALL: [Page; 15] = [
         Page::Home,
         Page::Folders,
         Page::Advanced,
@@ -35,6 +36,7 @@ impl Page {
         Page::Audio,
         Page::Layouts,
         Page::Files,
+        Page::Scenes,
         Page::ContextMenu,
         Page::OpenWarning,
         Page::Profiles,
@@ -56,6 +58,7 @@ impl Page {
             Page::Audio => "audio",
             Page::Layouts => "layouts",
             Page::Files => "files",
+            Page::Scenes => "scenes",
             Page::ContextMenu => "context_menu",
             Page::OpenWarning => "open_warning",
             Page::About => "about",
@@ -79,6 +82,7 @@ impl Page {
             Page::Audio => IconName::Volume2,
             Page::Layouts => IconName::Monitor,
             Page::Files => IconName::FileSearch,
+            Page::Scenes => IconName::Layers,
             Page::ContextMenu => IconName::SquareMenu,
             Page::OpenWarning => IconName::ShieldAlert,
             Page::About => IconName::Info,

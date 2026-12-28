@@ -178,6 +178,32 @@ pub fn switch(expected: &Defaults, desired: &Defaults) -> Result<()> {
     })
 }
 
+/// Snapshot non-default endpoints too so a scene preview can show
+/// the volume that will be changed after switching playback devices.
+pub fn levels() -> Result<Vec<(String, u32)>> {
+    on_com_thread(|| {
+        let e = enumerator()?;
+        let mut levels = Vec::new();
+        // SAFETY: endpoint and volume interfaces are created and dropped
+        // on this COM thread. Id strings are released by take.
+        unsafe {
+            let devices = e.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+            for i in 0..devices.GetCount()? {
+                let Ok(d) = devices.Item(i) else {
+                    continue;
+                };
+                if let Ok(id) = take(d.GetId()?)
+                    && let Ok(v) = d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None)
+                    && let Ok(value) = v.GetMasterVolumeLevelScalar()
+                {
+                    levels.push((crate::audio::key(&id, None), value.to_bits()));
+                }
+            }
+        }
+        Ok(levels)
+    })
+}
+
 pub fn volume(key: &str, expected: f32, value: f32) -> Result<f32> {
     on_com_thread(|| {
         let e = enumerator()?;

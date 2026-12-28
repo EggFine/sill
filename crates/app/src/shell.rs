@@ -21,6 +21,7 @@ use crate::pages::layouts::{self, LayoutsPage};
 use crate::pages::open_warning::{self, OpenWarningPage};
 use crate::pages::personalization::{self, PersonalizationPage};
 use crate::pages::profiles::{self, ProfilesPage};
+use crate::pages::scenes::{self, ScenesPage};
 use crate::pages::startup::{self, StartupPage};
 use crate::pages::updates::{self, Updates};
 use crate::{APP_NAME, app_icon, app_text};
@@ -33,6 +34,7 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub scenes: scenes::Tool,
     pub updates: updates::Tool,
     pub files: files::Tool,
     pub layouts: layouts::Tool,
@@ -49,6 +51,7 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        scenes: scenes::Tool::WINDOWS,
         updates: updates::Tool::WINDOWS,
         files: files::Tool::WINDOWS,
         layouts: layouts::Tool::WINDOWS,
@@ -65,6 +68,7 @@ impl Tools {
 }
 
 pub struct Shell {
+    scenes: Entity<ScenesPage>,
     updates: Entity<Updates>,
     files: Entity<FilesPage>,
     layouts: Entity<LayoutsPage>,
@@ -138,6 +142,10 @@ impl Shell {
         if page == Page::Files {
             files.update(cx, |v, cx| v.read(window, cx));
         }
+        let scenes = cx.new(|_| ScenesPage::new(tools.scenes));
+        if page == Page::Scenes {
+            scenes.update(cx, |v, cx| v.read(window, cx));
+        }
         let startup = cx.new(|_| StartupPage::new(tools.startup));
         if page == Page::Startup {
             startup.update(cx, |v, cx| v.read(window, cx));
@@ -162,6 +170,7 @@ impl Shell {
             audio,
             layouts,
             files,
+            scenes,
             startup,
             folders: cx.new(|cx| FoldersPage::new(tools.folders, window, cx)),
             changes,
@@ -210,6 +219,7 @@ impl Shell {
                 Page::Audio => self.audio.update(cx, |v, cx| v.read(window, cx)),
                 Page::Layouts => self.layouts.update(cx, |v, cx| v.read(window, cx)),
                 Page::Files => self.files.update(cx, |v, cx| v.read(window, cx)),
+                Page::Scenes => self.scenes.update(cx, |v, cx| v.read(window, cx)),
                 Page::Startup => self.startup.update(cx, |v, cx| v.read(window, cx)),
                 Page::Profiles => self.profiles.update(cx, |view, cx| view.read(window, cx)),
                 Page::Changes => self.changes.update(cx, |view, cx| view.read(window, cx)),
@@ -360,6 +370,7 @@ impl Shell {
             Page::Audio => self.audio.clone().into_any_element(),
             Page::Layouts => self.layouts.clone().into_any_element(),
             Page::Files => self.files.clone().into_any_element(),
+            Page::Scenes => self.scenes.clone().into_any_element(),
             Page::Startup => self.startup.clone().into_any_element(),
             Page::Profiles => self.profiles.clone().into_any_element(),
             Page::Changes => self.changes.clone().into_any_element(),
@@ -546,6 +557,20 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        scenes: crate::pages::scenes::Tool {
+            read: || {
+                let mut p = sill_core::scenes::Panel::default();
+                p.saved.push(sill_core::scenes::Scene {
+                    name: "Office".into(),
+                    windows: vec![],
+                    output: None,
+                    level: None,
+                    themes: [Some(true), Some(true)],
+                });
+                Ok(p)
+            },
+            apply: |_, _| panic!("unavailable steps cannot be applied"),
+        },
         updates: crate::pages::updates::Tool {
             enabled: || Ok(false),
             set: |on| {
@@ -1175,6 +1200,18 @@ mod tests {
         click("files-hash", cx);
         click("copy-hash", cx);
         assert_eq!(fake(|f| f.copied.clone()), "a".repeat(64));
+    }
+    #[gpui_kit::test]
+    async fn empty_scene_preview_requires_no_writes(cx: &mut TestAppContext) {
+        let (window, _) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-scenes", cx);
+        click("scene-use-0", cx);
+        click("scene-apply", cx);
+        click("scene-back", cx);
+        click("scene-delete-0", cx);
+        click("confirm-no", cx);
     }
     #[gpui_kit::test]
     async fn saving_a_layout_requires_confirmation(cx: &mut TestAppContext) {

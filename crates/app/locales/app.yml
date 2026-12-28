@@ -13,6 +13,13 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  scenes:
+    title:
+      en: "Scenes"
+      zh-CN: "场景模式"
+    summary:
+      en: "Save a desk, gaming or TV setup. Preview each switch and undo it on this PC."
+      zh-CN: "保存办公、游戏或影音环境。切换前预览，可在本机撤销。"
   files:
     title:
       en: "File tools"
@@ -1126,3 +1133,86 @@ rescue:
   undo:
     en: "Restore off-screen positions"
     zh-CN: "还原屏幕外位置"
+
+scenes:
+  name:
+    en: "Scene name"
+    zh-CN: "场景名称"
+  hint:
+    en: "Arrange windows and set your audio and theme first. Choose what to capture below."
+    zh-CN: "先摆好窗口，调好播放设备、音量和主题，再勾选要保存的项目。"
+  windows:
+    en: "Window positions"
+    zh-CN: "窗口位置"
+  outputs:
+    en: "Playback devices"
+    zh-CN: "播放设备"
+  volume:
+    en: "Master volume"
+    zh-CN: "主音量"
+  themes:
+    en: "Windows and app themes"
+    zh-CN: "系统与应用主题"
+  save:
+    en: "Save current setup"
+    zh-CN: "保存当前环境"
+  summary:
+    en: "%{n} windows · %{a} · %{v} · %{t} themes"
+    zh-CN: "%{n} 个窗口 · %{a} · %{v} · %{t} 项主题"
+  undo:
+    en: "Undo last switch"
+    zh-CN: "撤销上次切换"
+  forget:
+    en: "Discard last undo"
+    zh-CN: "放弃上次撤销记录"
+  forget_note:
+    en: "This removes the latest scene undo record on this PC. It will not change any settings."
+    zh-CN: "将移除本机最近一次场景撤销记录，系统设置保持不变。"
+  delete:
+    en: "Delete scene"
+    zh-CN: "删除场景"
+  remove:
+    en: "Delete “%{name}” from this PC? Settings and undo records stay intact."
+    zh-CN: "删除本机场景「%{name}」？当前设置和撤销记录将保留。"
+  switch:
+    en: "Preview"
+    zh-CN: "预览切换"
+  only:
+    en: "Layout only"
+    zh-CN: "仅布局"
+  apply:
+    en: "Switch"
+    zh-CN: "切换"
+  preview:
+    en: "Changes %{count} · Skipped %{skip}"
+    zh-CN: "将修改 %{count} 项，跳过 %{skip} 项"
+  skip:
+    en: "Only listed changes apply. Missing devices, protected settings and unmatched windows are skipped."
+    zh-CN: "仅执行列出的修改。缺失设备、受限制的设置和无法匹配的窗口会跳过。"
+  empty:
+    en: "No scenes yet. Save your first setup above."
+    zh-CN: "还没有场景，可在上方保存第一个环境。"
+  unavailable:
+    en: "Disconnected"
+    zh-CN: "未连接"
+  same:
+    en: "No available differences"
+    zh-CN: "没有可用的差异"
+  cancel:
+    en: "Back"
+    zh-CN: "返回"
+  inherited:
+    en: "System default"
+    zh-CN: "系统默认"
+  failed:
+    en: "Unable to finish. Refresh the list and review any successful changes before retrying."
+    zh-CN: "未能完成。请刷新列表，检查已完成的修改后重试。"
+  done:
+    en: "Done"
+    zh-CN: "操作完成"
+  limited:
+    en: "Some devices or windows could not be read."
+    zh-CN: "部分设备或窗口无法读取。"
+  warning:
+    en: "Undo would move a window off screen. Restore the original position?"
+    zh-CN: "撤销将把窗口移到屏幕外，仍要还原原位置吗？"

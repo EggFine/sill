@@ -33,6 +33,11 @@ Commands:
   explorer                       Show navigation, views and classic menu options
   explorer <name> <choice>       Change a supported Explorer preference
   explorer duplicate-drives|downloads-grouping off|restore --confirm
+  scenes                         List local scenes
+  scenes save|delete NAME --confirm
+  scenes use NAME [--layout-only] [--confirm]
+  scenes undo [--allow-offscreen] [--confirm]
+  scenes forget --confirm        Discard latest scene undo record
   file info PATH                 Inspect path length and reported file holders
   file hash PATH                 Compute SHA-256 locally
   file compare FIRST SECOND      Check size and SHA-256 (1 if different)
@@ -95,6 +100,7 @@ fn run(args: &[&str]) -> ExitCode {
                 Ok(Outcome::Set)
             })
         }
+        ["scenes", rest @ ..] => scenes(rest).map(|_| Outcome::Set),
         ["layouts", rest @ ..] => layouts(rest).map(|_| Outcome::Set),
         ["audio"] | ["audio", "list"] => audio(&[]).map(|_| Outcome::Set),
         ["audio", items @ .., "--confirm"]
@@ -465,6 +471,73 @@ fn file_info(path: &str) -> Result<()> {
                 println!("PID={} {}", item.pid, item.name);
             }
         }
+    }
+    Ok(())
+}
+
+fn scenes(args: &[&str]) -> Result<()> {
+    use sill_core::scenes::{self, Action, Parts, Step};
+    let confirm = args.last() == Some(&"--confirm");
+    let args = if confirm {
+        &args[..args.len() - 1]
+    } else {
+        args
+    };
+    let action = match args {
+        [] | ["list"] if !confirm => {
+            for s in scenes::list()? {
+                println!(
+                    "{} windows={} output={} volume={} themes={}",
+                    s.name.escape_debug(),
+                    s.windows.len(),
+                    s.output.is_some(),
+                    s.level.is_some(),
+                    s.themes.iter().flatten().count()
+                );
+            }
+            return Ok(());
+        }
+        ["use", n] => Action::Switch(n.to_string(), false),
+        ["use", n, "--layout-only"] => Action::Switch(n.to_string(), true),
+        ["save", n] if confirm => Action::Save(n.to_string(), Parts::ALL),
+        ["delete", n] if confirm => Action::Delete(n.to_string()),
+        ["undo"] | ["undo", "--allow-offscreen"] => Action::Undo,
+        ["forget"] if confirm => Action::Forget,
+        _ => anyhow::bail!("invalid scene action or missing --confirm"),
+    };
+    let panel = scenes::scan()?;
+    if matches!(action, Action::Switch(..) | Action::Undo) {
+        let p = panel.preview(&action)?;
+        println!("changes={} skipped={}", p.steps.len(), p.skipped);
+        for step in p.steps {
+            match step {
+                Step::Position(m) => {
+                    println!("{} -> {:?}", m.before.title, m.after);
+                    ensure!(
+                        m.after.visible(&panel.layout.desktop.screens)
+                            || !confirm
+                            || args.contains(&"--allow-offscreen"),
+                        "undo would place windows off screen"
+                    );
+                }
+                Step::Theme(i, a, b) => {
+                    println!("theme {} light={a:?} -> {b:?}", ["system", "apps"][i])
+                }
+                Step::Output(a, b) => println!(
+                    "output {:?} -> {:?}",
+                    panel.output_name(&a.media),
+                    panel.output_name(&b.media)
+                ),
+                Step::Volume(_, a, b) => println!(
+                    "volume {:.0}% -> {:.0}%",
+                    100. * f32::from_bits(a),
+                    100. * f32::from_bits(b)
+                ),
+            }
+        }
+    }
+    if confirm {
+        scenes::apply(&panel, action)?;
     }
     Ok(())
 }

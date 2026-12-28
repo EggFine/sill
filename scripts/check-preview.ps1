@@ -40,6 +40,8 @@ try {
     $null = Invoke-SillCheck @('home')
     $null = Invoke-SillCheck @('history')
     $null = Invoke-SillCheck @('audio','volume','0','0') 2
+    $null = Invoke-SillCheck @('scenes')
+    $null = Invoke-SillCheck @('scenes','save','Test') 1
     $null = Invoke-SillCheck @('layouts','list')
     $null = Invoke-SillCheck @('layouts','rescue')
     $null = Invoke-SillCheck @('layouts','recall','1')

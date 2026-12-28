@@ -21,6 +21,7 @@ mod local;
 pub mod open_warning;
 pub mod personalization;
 pub mod profiles;
+pub mod scenes;
 pub mod special;
 pub mod startup;
 mod sys;
