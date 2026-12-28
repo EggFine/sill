@@ -32,6 +32,10 @@ Commands:
   explorer                       Show navigation, views and classic menu options
   explorer <name> <choice>       Change a supported Explorer preference
   explorer duplicate-drives|downloads-grouping off|restore --confirm
+  layouts                        List displays, windows and layouts
+  layouts save 1..3 --confirm    Save a layout
+  layouts recall|gather ID [--confirm]  Preview or move windows
+  layouts undo [--confirm]       Preview or restore positions
   audio                          List active playback endpoints and mixer IDs
   audio output ID --confirm      Set playback output (or restore-output --confirm)
   audio volume ID 0..100|restore --confirm
@@ -73,6 +77,7 @@ fn run(args: &[&str]) -> ExitCode {
             "--confirm",
         ] => startup(Some((action, id))).map(|_| Outcome::Set),
         ["profiles", rest @ ..] => return profiles::run(rest),
+        ["layouts", rest @ ..] => layouts(rest).map(|_| Outcome::Set),
         ["audio"] | ["audio", "list"] => audio(&[]).map(|_| Outcome::Set),
         ["audio", items @ .., "--confirm"]
             if matches!(items, ["output", _] | ["restore-output"] | ["volume", _, _]) =>
@@ -405,6 +410,59 @@ fn preferences(settings: &[Personal]) -> Result<()> {
         }
     }
     ensure!(!failed, "some preferences could not be read");
+    Ok(())
+}
+
+fn layouts(args: &[&str]) -> Result<()> {
+    use sill_core::layouts::{self, Action};
+    let confirmed = args.last() == Some(&"--confirm");
+    let args = if confirmed {
+        &args[..args.len() - 1]
+    } else {
+        args
+    };
+    let index = |value: &str| -> Result<usize> {
+        value
+            .parse::<usize>()?
+            .checked_sub(1)
+            .ok_or_else(|| anyhow::anyhow!("IDs start at 1"))
+    };
+    let action = match args {
+        [] | ["list"] if !confirmed => None,
+        ["save", n] if confirmed => Some(Action::Save(index(n)?)),
+        ["recall", n] => Some(Action::Recall(index(n)?)),
+        ["gather", n] => Some(Action::Gather(index(n)?)),
+        ["undo"] => Some(Action::Undo),
+        _ => anyhow::bail!("expected list, save ID --confirm, recall ID, gather ID or undo"),
+    };
+    let p = layouts::scan()?;
+    if let Some(action) = action {
+        match action {
+            Action::Save(i) | Action::Recall(i) => ensure!(i < p.slots.len(), "layout not found"),
+            Action::Gather(i) => ensure!(i < p.desktop.screens.len(), "display not found"),
+            Action::Undo => {}
+        }
+        if !matches!(action, Action::Save(_)) {
+            let plan = p.preview(action);
+            println!("moves={} skipped={}", plan.moves.len(), plan.skipped);
+            for m in plan.moves {
+                println!("{} -> {:?}", m.before.title, m.after);
+            }
+        }
+        if confirmed {
+            layouts::apply(&p, action)?;
+        }
+    } else {
+        for (i, s) in p.desktop.screens.iter().enumerate() {
+            println!("display {} {} {:?}", i + 1, s.id, s.work);
+        }
+        for w in &p.desktop.windows {
+            println!("{} {} {:?}", w.title, w.screen.id, w.frame);
+        }
+        for (i, slot) in p.slots.iter().enumerate() {
+            println!("layout {} windows={}", i + 1, slot.len());
+        }
+    }
     Ok(())
 }
 

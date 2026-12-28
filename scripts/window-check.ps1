@@ -44,7 +44,7 @@ function Wait-SillWindow($App, $Arguments) {
 }
 
 $directory = New-Item -ItemType Directory -Force -Path $Output
-foreach ($page in 'folders','changes','audio','home','advanced','views','extensions','search-content','tips','startup','quiet','profiles','desktop','taskbar','appearance','mouse') {
+foreach ($page in 'folders','changes','layouts','audio','home','advanced','views','extensions','search-content','tips','startup','quiet','profiles','desktop','taskbar','appearance','mouse') {
     foreach ($language in 'zh-CN','en') {
         foreach ($theme in 'light','dark') {
             $arguments = @("--page=$page", "--lang=$language", "--$theme")

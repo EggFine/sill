@@ -16,6 +16,7 @@ use crate::pages::changes::{self, ChangesPage};
 use crate::pages::context_menu::{self, ContextMenuPage};
 use crate::pages::folders::{self, FoldersPage};
 use crate::pages::home::{self, HomePage, Route};
+use crate::pages::layouts::{self, LayoutsPage};
 use crate::pages::open_warning::{self, OpenWarningPage};
 use crate::pages::personalization::{self, PersonalizationPage};
 use crate::pages::profiles::{self, ProfilesPage};
@@ -30,6 +31,7 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub layouts: layouts::Tool,
     pub audio: audio::Tool,
     pub home: home::Tool,
     pub profiles: profiles::Tool,
@@ -43,6 +45,7 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        layouts: layouts::Tool::WINDOWS,
         audio: audio::Tool::WINDOWS,
         home: home::Tool::WINDOWS,
         profiles: profiles::Tool::WINDOWS,
@@ -56,6 +59,7 @@ impl Tools {
 }
 
 pub struct Shell {
+    layouts: Entity<LayoutsPage>,
     audio: Entity<AudioPage>,
     home: Entity<HomePage>,
     page: Page,
@@ -116,6 +120,10 @@ impl Shell {
         if page == Page::Audio {
             audio.update(cx, |v, cx| v.read(window, cx));
         }
+        let layouts = cx.new(|_| LayoutsPage::new(tools.layouts));
+        if page == Page::Layouts {
+            layouts.update(cx, |v, cx| v.read(window, cx));
+        }
         let startup = cx.new(|_| StartupPage::new(tools.startup));
         if page == Page::Startup {
             startup.update(cx, |v, cx| v.read(window, cx));
@@ -137,6 +145,7 @@ impl Shell {
             advanced,
             profiles,
             audio,
+            layouts,
             startup,
             folders: cx.new(|cx| FoldersPage::new(tools.folders, window, cx)),
             changes,
@@ -183,6 +192,7 @@ impl Shell {
                     .personalization
                     .update(cx, |view, cx| view.read(window, cx)),
                 Page::Audio => self.audio.update(cx, |v, cx| v.read(window, cx)),
+                Page::Layouts => self.layouts.update(cx, |v, cx| v.read(window, cx)),
                 Page::Startup => self.startup.update(cx, |v, cx| v.read(window, cx)),
                 Page::Profiles => self.profiles.update(cx, |view, cx| view.read(window, cx)),
                 Page::Changes => self.changes.update(cx, |view, cx| view.read(window, cx)),
@@ -319,6 +329,7 @@ impl Shell {
             Page::Personalization => self.personalization.clone().into_any_element(),
             Page::Folders => self.folders.clone().into_any_element(),
             Page::Audio => self.audio.clone().into_any_element(),
+            Page::Layouts => self.layouts.clone().into_any_element(),
             Page::Startup => self.startup.clone().into_any_element(),
             Page::Profiles => self.profiles.clone().into_any_element(),
             Page::Changes => self.changes.clone().into_any_element(),
@@ -454,6 +465,7 @@ mod tests {
 
     /// A Windows of the tests' own: nothing here reaches the real one.
     struct Fake {
+        layout_saved: bool,
         volume: u8,
         startup: bool,
         style: Style,
@@ -469,7 +481,7 @@ mod tests {
     thread_local! {
         // Background work runs on the test's own thread.
         static FAKE: RefCell<Fake> = const {
-            RefCell::new(Fake { volume:50,startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
+            RefCell::new(Fake { layout_saved:false,volume:50,startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
         };
     }
 
@@ -500,6 +512,46 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        layouts: crate::pages::layouts::Tool {
+            read: || {
+                use sill_core::layouts::*;
+                let screen = Screen {
+                    id: "DISPLAY1".into(),
+                    primary: true,
+                    work: Rect {
+                        x: 0,
+                        y: 0,
+                        w: 1920,
+                        h: 1040,
+                    },
+                };
+                let mut p = Panel::default();
+                p.desktop.screens.push(screen.clone());
+                p.desktop.windows.push(Window {
+                    title: "editor.exe".into(),
+                    identity: Identity {
+                        hwnd: 1,
+                        pid: 2,
+                        start: 3,
+                        key: [1; 32],
+                    },
+                    screen,
+                    frame: Rect {
+                        x: 12,
+                        y: 14,
+                        w: 900,
+                        h: 500,
+                    },
+                });
+                Ok(p)
+            },
+            apply: |_, action| {
+                assert_eq!(action, sill_core::layouts::Action::Save(0));
+                fake(|f| f.layout_saved = true);
+                Ok(())
+            },
+            settings: |_| {},
+        },
         audio: crate::pages::audio::Tool {
             read: || {
                 use sill_core::audio::*;
@@ -1028,6 +1080,19 @@ mod tests {
         step(window, cx, |w, cx| w.click("quick-quiet", cx));
         assert_eq!(cx.update(|cx| shell.read(cx).page), Page::Quiet);
         assert!(fake(|f| f.preferences.is_empty()));
+    }
+    #[gpui_kit::test]
+    async fn saving_a_layout_requires_confirmation(cx: &mut TestAppContext) {
+        let (window, _) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-layouts", cx);
+        click("layout-save-0", cx);
+        click("confirm-no", cx);
+        assert!(!fake(|f| f.layout_saved));
+        click("layout-save-0", cx);
+        click("confirm-yes", cx);
+        assert!(fake(|f| f.layout_saved));
     }
     #[gpui_kit::test]
     async fn volume_controls_change_only_the_requested_session(cx: &mut TestAppContext) {

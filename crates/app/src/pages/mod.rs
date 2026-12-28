@@ -5,6 +5,7 @@ pub mod changes;
 pub mod context_menu;
 pub mod folders;
 pub mod home;
+pub mod layouts;
 pub mod open_warning;
 pub mod personalization;
 pub mod profiles;

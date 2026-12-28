@@ -15,6 +15,7 @@ mod enhancements;
 pub mod explorer;
 pub mod folders;
 pub mod home;
+pub mod layouts;
 mod local;
 pub mod open_warning;
 pub mod personalization;

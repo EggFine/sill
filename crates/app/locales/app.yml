@@ -13,6 +13,13 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  layouts:
+    title:
+      en: "Window layouts"
+      zh-CN: "窗口布局"
+    summary:
+      en: "Save window positions or bring open windows to one display."
+      zh-CN: "保存窗口位置，或把其他屏幕上的窗口移到指定显示器。"
   audio:
     title:
       en: "Audio"
@@ -942,3 +949,53 @@ audio:
   master:
     en: "Master volume"
     zh-CN: "主音量"
+
+layouts:
+  settings:
+    en: "Display settings"
+    zh-CN: "显示设置"
+  note:
+    en: "Only visible, responsive windows in normal mode are included. Minimized and maximized windows stay put."
+    zh-CN: "仅处理正常显示且有响应的窗口。最小化和最大化的窗口会保留原状。"
+  slot:
+    en: "Layout %{slot}"
+    zh-CN: "布局 %{slot}"
+  count:
+    en: "%{count} windows"
+    zh-CN: "%{count} 个窗口"
+  save:
+    en: "Save"
+    zh-CN: "保存"
+  recall:
+    en: "Arrange"
+    zh-CN: "套用"
+  gather:
+    en: "Move here"
+    zh-CN: "移到这里"
+  primary:
+    en: "Primary"
+    zh-CN: "主屏"
+  undo:
+    en: "Undo moves"
+    zh-CN: "撤销移动"
+  check:
+    en: "Move %{count} windows?"
+    zh-CN: "移动 %{count} 个窗口？"
+  replace:
+    en: "Save current positions in layout %{slot}?"
+    zh-CN: "保存当前位置到布局 %{slot}？"
+  detail:
+    en: "This replaces any previous layout in this slot. Only app names and placement data are saved."
+    zh-CN: "会替换该位置的已有布局。只保存程序名称、标识和位置数据。"
+  skip:
+    en: "Skipped %{count} unavailable or ambiguous windows"
+    zh-CN: "跳过 %{count} 个无法匹配或已变化的窗口"
+  move:
+    en: "Move"
+    zh-CN: "移动"
+  error:
+    en: "Could not finish. Refresh to review the current positions."
+    zh-CN: "未能完成，请刷新并检查当前位置。"
+  current:
+    en: "Current windows · %{count}"
+    zh-CN: "当前窗口 · %{count}"
