@@ -9,6 +9,7 @@
 //! this crate calls [`run_elevated_step`] first thing in `main`.
 
 pub mod audio;
+pub mod automation;
 pub mod changes;
 pub mod context_menu;
 mod enhancements;

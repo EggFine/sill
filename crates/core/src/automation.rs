@@ -1,0 +1,305 @@
+//! Optional device-based recommendations. This module has no operation
+//! that applies a scene. Device names stay in the current readout.
+use crate::{files, local, scenes, sys};
+use anyhow::{Context as _, Result, ensure};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+const KEY: &str = "Recommendations-v1";
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Source {
+    Screens,
+    Outputs,
+    Both,
+}
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Devices {
+    pub screens: Option<Vec<(String, String)>>,
+    pub outputs: Option<Vec<(String, String)>>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Signature {
+    screens: Option<Vec<String>>,
+    outputs: Option<Vec<String>>,
+}
+fn canonical(items: &[(String, String)]) -> Option<Vec<String>> {
+    let mut ids: Vec<_> = items.iter().map(|(id, _)| id.clone()).collect();
+    ids.sort();
+    (!ids.windows(2).any(|pair| pair[0] == pair[1])).then_some(ids)
+}
+impl Devices {
+    fn signature(&self, source: Source) -> Option<Signature> {
+        let screens = if source != Source::Outputs {
+            let ids = canonical(self.screens.as_ref()?)?;
+            if ids.is_empty() {
+                return None;
+            }
+            Some(ids)
+        } else {
+            None
+        };
+        let outputs = if source != Source::Screens {
+            Some(canonical(self.outputs.as_ref()?)?)
+        } else {
+            None
+        };
+        Some(Signature { screens, outputs })
+    }
+    pub fn supports(&self, source: Source) -> bool {
+        self.signature(source).is_some()
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rule {
+    pub name: String,
+    pub source: Source,
+    signature: Signature,
+    scene_id: String,
+}
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct Prefs {
+    enabled: bool,
+    rules: Vec<Rule>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Panel {
+    pub devices: Devices,
+    pub scenes: Vec<(String, String)>,
+    prefs: Prefs,
+}
+#[derive(Clone, Debug)]
+pub enum Action {
+    Enable(bool),
+    Bind(String, Source),
+    Remove(String),
+}
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Match {
+    #[default]
+    None,
+    One(String),
+    Conflict,
+    Unavailable,
+}
+impl Panel {
+    pub fn enabled(&self) -> bool {
+        self.prefs.enabled
+    }
+    pub fn rules(&self) -> &[Rule] {
+        &self.prefs.rules
+    }
+    pub fn exists(&self, r: &Rule) -> bool {
+        self.scenes
+            .iter()
+            .any(|(n, id)| *n == r.name && *id == r.scene_id)
+    }
+    pub fn recommendation(&self) -> Match {
+        let mut rank = 0;
+        let mut outcome = Match::None;
+        let mut unknown = 0;
+        for r in self.rules().iter().filter(|r| self.exists(r)) {
+            let priority = if r.source == Source::Both { 2 } else { 1 };
+            let Some(now) = self.devices.signature(r.source) else {
+                unknown = unknown.max(priority);
+                continue;
+            };
+            if now != r.signature || priority < rank {
+                continue;
+            }
+            if priority > rank {
+                outcome = Match::One(r.name.clone());
+                rank = priority;
+            } else {
+                outcome = Match::Conflict;
+            }
+        }
+        if unknown != 0 && unknown >= rank {
+            Match::Unavailable
+        } else {
+            outcome
+        }
+    }
+    fn change(&self, action: Action) -> Result<Prefs> {
+        let mut prefs = self.prefs.clone();
+        match action {
+            Action::Enable(enabled) => prefs.enabled = enabled,
+            Action::Remove(name) => {
+                prefs.rules.retain(|r| r.name != name);
+                ensure!(prefs.rules.len() < self.rules().len(), "rule not found");
+            }
+            Action::Bind(name, source) => {
+                let scene_id = self
+                    .scenes
+                    .iter()
+                    .find(|(n, _)| *n == name)
+                    .context("scene missing")?
+                    .1
+                    .clone();
+                let signature = self
+                    .devices
+                    .signature(source)
+                    .context("device list unavailable")?;
+                prefs.rules.retain(|r| r.name != name);
+                ensure!(
+                    !prefs
+                        .rules
+                        .iter()
+                        .any(|r| r.signature == signature && self.exists(r)),
+                    "same condition already assigned"
+                );
+                ensure!(prefs.rules.len() < 32, "too many recommendations");
+                prefs.rules.push(Rule {
+                    name,
+                    source,
+                    signature,
+                    scene_id,
+                });
+            }
+        }
+        Ok(prefs)
+    }
+}
+fn prefs() -> Result<Prefs> {
+    Ok(local::get(KEY)?.unwrap_or_default())
+}
+pub fn enabled() -> Result<bool> {
+    Ok(prefs()?.enabled)
+}
+pub fn scan() -> Result<Panel> {
+    let scenes = scenes::list()?
+        .into_iter()
+        .map(|s| -> Result<_> {
+            let id = files::hex(&Sha256::digest(serde_json::to_vec(&s)?));
+            Ok((s.name, id))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(Panel {
+        devices: Devices {
+            screens: sys::layouts::connected().ok(),
+            outputs: sys::audio::connected().ok(),
+        },
+        scenes,
+        prefs: prefs()?,
+    })
+}
+pub fn save(shown: &Panel, action: Action) -> Result<()> {
+    let next = shown.change(action.clone())?;
+    if matches!(action, Action::Bind(..)) {
+        let live = scan()?;
+        ensure!(
+            shown.prefs == live.prefs && next == live.change(action)?,
+            "devices or scene changed since preview"
+        );
+    } else {
+        ensure!(prefs()? == shown.prefs, "preferences changed");
+    }
+    local::put(KEY, &next)
+}
+
+/// Do not flash suggestions when a dock is still enumerating endpoints.
+/// Dismissal lasts until a different result has also been stable twice.
+#[derive(Default)]
+pub struct Watcher {
+    previous: Option<Match>,
+    stable: Option<Match>,
+    dismissed: bool,
+    repeated: bool,
+}
+impl Watcher {
+    pub fn observe(&mut self, candidate: Match) -> bool {
+        if self.previous.as_ref() != Some(&candidate) {
+            self.previous = Some(candidate);
+            self.repeated = false;
+            return false;
+        }
+        self.repeated = true;
+        if candidate == Match::Unavailable || self.stable.as_ref() == Some(&candidate) {
+            return false;
+        }
+        self.stable = Some(candidate);
+        self.dismissed = false;
+        self.suggestion().is_some()
+    }
+    pub fn dismiss(&mut self) {
+        self.dismissed = true;
+    }
+    pub fn suggestion(&self) -> Option<&str> {
+        if !self.repeated || self.dismissed || self.previous != self.stable {
+            return None;
+        }
+        if let Some(Match::One(name)) = &self.stable {
+            Some(name)
+        } else {
+            None
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn panel() -> Panel {
+        Panel {
+            devices: Devices {
+                screens: Some(vec![
+                    ("a".into(), "Display".into()),
+                    ("b".into(), "TV".into()),
+                ]),
+                outputs: Some(vec![("out".into(), "Audio".into())]),
+            },
+            scenes: vec![
+                ("Desk".into(), "d".into()),
+                ("TV".into(), "t".into()),
+                ("Call".into(), "c".into()),
+            ],
+            ..Default::default()
+        }
+    }
+    #[test]
+    fn order_and_names_do_not_change_identity_and_missing_is_not_disconnected() -> Result<()> {
+        let mut p = panel();
+        assert!(!p.enabled());
+        p.prefs = p.change(Action::Bind("Desk".into(), Source::Screens))?;
+        p.devices.screens.as_mut().unwrap().reverse();
+        p.devices.screens.as_mut().unwrap()[0].1 = "Renamed".into();
+        assert_eq!(p.recommendation(), Match::One("Desk".into()));
+        assert!(
+            p.change(Action::Bind("TV".into(), Source::Screens))
+                .is_err()
+        );
+        p.devices.screens = None;
+        assert_eq!(p.recommendation(), Match::Unavailable);
+        Ok(())
+    }
+    #[test]
+    fn specific_conditions_win_ambiguous_and_stale_rules_do_not_trigger() -> Result<()> {
+        let mut p = panel();
+        p.prefs = p.change(Action::Bind("Desk".into(), Source::Screens))?;
+        p.prefs = p.change(Action::Bind("TV".into(), Source::Outputs))?;
+        assert_eq!(p.recommendation(), Match::Conflict);
+        p.prefs = p.change(Action::Bind("Call".into(), Source::Both))?;
+        assert_eq!(p.recommendation(), Match::One("Call".into()));
+        p.scenes[2].1 = "other".into();
+        assert_eq!(p.recommendation(), Match::Conflict);
+        Ok(())
+    }
+    #[test]
+    fn require_two_samples_and_do_not_repeat_a_dismissed_notification() {
+        let mut w = Watcher::default();
+        let m = Match::One("Office".into());
+        assert!(!w.observe(m.clone()));
+        assert!(w.observe(m.clone()));
+        assert!(!w.observe(m.clone()));
+        w.observe(Match::Unavailable);
+        w.observe(m.clone());
+        assert_eq!(w.suggestion(), None);
+        assert!(!w.observe(m.clone()));
+        assert_eq!(w.suggestion(), Some("Office"));
+        w.dismiss();
+        assert!(!w.observe(Match::Unavailable));
+        assert!(!w.observe(m.clone()));
+        assert_eq!(w.suggestion(), None);
+        w.observe(Match::None);
+        w.observe(Match::None);
+        assert!(!w.observe(m.clone()));
+        assert!(w.observe(m));
+    }
+}

@@ -40,6 +40,13 @@ try {
     $null = Invoke-SillCheck @('home')
     $null = Invoke-SillCheck @('history')
     $null = Invoke-SillCheck @('audio','volume','0','0') 2
+    $rules = @(Invoke-SillCheck @('automation'))
+    if (!($rules -match '^enabled=False displays=(\d+|unavailable) audio=(\d+|unavailable)$') -or $rules -notcontains 'match=none') {
+        throw 'Unexpected default device suggestion state'
+    }
+    $null = Invoke-SillCheck @('automation','on') 1
+    $null = Invoke-SillCheck @('automation','bind','Demo','both') 1
+    Write-Host "Verified read-only device list and confirmation gates. $($rules[0])"
     $null = Invoke-SillCheck @('scenes')
     $null = Invoke-SillCheck @('scenes','save','Test') 1
     $null = Invoke-SillCheck @('layouts','list')

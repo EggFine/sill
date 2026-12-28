@@ -33,6 +33,10 @@ Commands:
   explorer                       Show navigation, views and classic menu options
   explorer <name> <choice>       Change a supported Explorer preference
   explorer duplicate-drives|downloads-grouping off|restore --confirm
+  automation [list]              Inspect local device matches and rules
+  automation on|off --confirm    Enable or disable suggestions in the app
+  automation bind NAME displays|audio|both --confirm
+  automation remove NAME --confirm
   scenes                         List local scenes
   scenes save|delete NAME --confirm
   scenes use NAME [--layout-only] [--confirm]
@@ -100,6 +104,7 @@ fn run(args: &[&str]) -> ExitCode {
                 Ok(Outcome::Set)
             })
         }
+        ["automation", rest @ ..] => automation(rest).map(|_| Outcome::Set),
         ["scenes", rest @ ..] => scenes(rest).map(|_| Outcome::Set),
         ["layouts", rest @ ..] => layouts(rest).map(|_| Outcome::Set),
         ["audio"] | ["audio", "list"] => audio(&[]).map(|_| Outcome::Set),
@@ -478,6 +483,59 @@ fn file_info(path: &str) -> Result<()> {
                 println!("PID={} {}", item.pid, item.name);
             }
         }
+    }
+    Ok(())
+}
+
+fn automation(args: &[&str]) -> Result<()> {
+    use sill_core::automation::{self, Action, Match, Source};
+    let action = match args {
+        [] | ["list"] => None,
+        [value @ ("on" | "off"), "--confirm"] => Some(Action::Enable(*value == "on")),
+        ["remove", name, "--confirm"] => Some(Action::Remove(name.to_string())),
+        ["bind", name, mode, "--confirm"] => {
+            let source = match *mode {
+                "displays" => Source::Screens,
+                "audio" => Source::Outputs,
+                "both" => Source::Both,
+                _ => anyhow::bail!("expected displays, audio or both"),
+            };
+            Some(Action::Bind(name.to_string(), source))
+        }
+        _ => anyhow::bail!("invalid recommendation command or missing --confirm"),
+    };
+    let panel = automation::scan()?;
+    if let Some(action) = action {
+        return automation::save(&panel, action);
+    }
+    let count = |items: &Option<Vec<(String, String)>>| {
+        items
+            .as_ref()
+            .map_or_else(|| "unavailable".to_owned(), |v| v.len().to_string())
+    };
+    println!(
+        "enabled={} displays={} audio={}",
+        panel.enabled(),
+        count(&panel.devices.screens),
+        count(&panel.devices.outputs)
+    );
+    for r in panel.rules() {
+        let source = match r.source {
+            Source::Screens => "displays",
+            Source::Outputs => "audio",
+            Source::Both => "both",
+        };
+        println!(
+            "rule={:?} source={source} current={}",
+            r.name,
+            panel.exists(r)
+        );
+    }
+    match panel.recommendation() {
+        Match::None => println!("match=none"),
+        Match::One(name) => println!("match={name:?}"),
+        Match::Conflict => println!("match=conflict"),
+        Match::Unavailable => println!("match=unavailable"),
     }
     Ok(())
 }

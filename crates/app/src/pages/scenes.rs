@@ -24,6 +24,7 @@ pub struct ScenesPage {
     name: Option<Entity<InputState>>,
     parts: Parts,
     review: Option<Change>,
+    requested: Option<String>,
     busy: bool,
     error: Option<SharedString>,
     done: bool,
@@ -105,6 +106,7 @@ impl ScenesPage {
             name: None,
             parts: Parts::ALL,
             review: None,
+            requested: None,
             busy: false,
             error: None,
             done: false,
@@ -115,6 +117,10 @@ impl ScenesPage {
         self.name
             .get_or_insert_with(|| cx.new(|cx| InputState::new(w, cx)));
         self.start(None, w, cx);
+    }
+    pub fn review_scene(&mut self, name: String, w: &mut Window, cx: &mut Context<Self>) {
+        self.requested = Some(name);
+        self.read(w, cx);
     }
     fn start(&mut self, change: Option<Change>, w: &mut Window, cx: &mut Context<Self>) {
         if self.busy {
@@ -146,8 +152,16 @@ impl ScenesPage {
                     Err(e) => this.error = Some(format!("{e:#}").into()),
                     _ => {}
                 }
+                let requested = this.requested.take();
                 match read {
-                    Ok(p) => this.data = p,
+                    Ok(p) => {
+                        this.data = p;
+                        if let Some(name) =
+                            requested.filter(|name| this.data.saved.iter().any(|s| s.name == *name))
+                        {
+                            this.review = Some(Change::Switch(name, false));
+                        }
+                    }
                     Err(e) => {
                         this.data = Panel::default();
                         this.error = Some(format!("{e:#}").into());

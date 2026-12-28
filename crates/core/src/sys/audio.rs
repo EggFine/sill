@@ -35,6 +35,26 @@ fn name(device: &IMMDevice) -> Result<String> {
         take(text?)
     }
 }
+pub fn connected() -> Result<Vec<(String, String)>> {
+    on_com_thread(|| {
+        let e = enumerator()?;
+        let mut endpoints = Vec::new();
+        // SAFETY: only enumerate active render endpoints on this COM thread.
+        // No volume/session queries are needed for recommendation rules.
+        unsafe {
+            let devices = e.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+            for i in 0..devices.GetCount()? {
+                let device = devices.Item(i)?;
+                let id = take(device.GetId()?)?;
+                endpoints.push((
+                    crate::audio::key(&id, None),
+                    name(&device).unwrap_or_else(|_| format!("#{}", i + 1)),
+                ));
+            }
+        }
+        Ok(endpoints)
+    })
+}
 fn default_id(e: &IMMDeviceEnumerator, role: ERole) -> Result<String> {
     // SAFETY: both interfaces are local to this apartment.
     take(unsafe { e.GetDefaultAudioEndpoint(eRender, role)?.GetId()? })

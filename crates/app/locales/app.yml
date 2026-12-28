@@ -13,6 +13,13 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  automation:
+    title:
+      en: "Device suggestions"
+      zh-CN: "设备联动"
+    summary:
+      en: "Suggest a scene when the set of connected displays or playback devices matches."
+      zh-CN: "显示器或播放设备的连接组合匹配时，推荐对应场景。"
   quick:
     title:
       en: "Quick actions"
@@ -1296,3 +1303,89 @@ quick:
   open:
     en: "Open Sill"
     zh-CN: "打开 Sill"
+
+automation:
+  toggle:
+    en: "Suggest matching scenes"
+    zh-CN: "推荐匹配的场景"
+  hint:
+    en: "Checks locally every 8 seconds while Sill runs. Two consistent checks are required. You decide whether to switch."
+    zh-CN: "Sill 运行时每 8 秒在本机检查一次，连续两次匹配后提示。是否切换由你决定。"
+  current:
+    en: "Connected devices"
+    zh-CN: "当前连接"
+  displays:
+    en: "Displays"
+    zh-CN: "显示器"
+  audio:
+    en: "Playback"
+    zh-CN: "播放设备"
+  both:
+    en: "Both"
+    zh-CN: "两者同时"
+  suggest:
+    en: "Suggested scene · %{name}"
+    zh-CN: "推荐场景 · %{name}"
+  view:
+    en: "Review recommendation"
+    zh-CN: "查看场景建议"
+  dismiss:
+    en: "Dismiss until devices change"
+    zh-CN: "暂不提醒"
+  unknown:
+    en: "Device list unavailable"
+    zh-CN: "设备列表不可用"
+  none:
+    en: "None detected"
+    zh-CN: "未检测到设备"
+  unavailable:
+    en: "A required device list could not be read. Suggestions are paused."
+    zh-CN: "未能读取所需的设备列表，已暂停推荐。"
+  conflict:
+    en: "Several scenes match. Use a rule that includes both device groups."
+    zh-CN: "多个场景匹配，建议改为同时匹配显示器和播放设备。"
+  stable:
+    en: "Waiting for two matching checks…"
+    zh-CN: "正在等待连续两次匹配…"
+  no_match:
+    en: "No scene matches this setup."
+    zh-CN: "当前设备组合没有匹配的场景。"
+  condition:
+    en: "Remember current connections"
+    zh-CN: "记住当前连接组合"
+  rule_hint:
+    en: "Select a scene and the devices to match exactly. A combined rule takes priority. No device names are uploaded."
+    zh-CN: "选择场景和需要完全匹配的设备类型。组合条件优先。设备信息不会上传。"
+  rules:
+    en: "Saved rules"
+    zh-CN: "已保存的规则"
+  missing:
+    en: "Scene removed or replaced"
+    zh-CN: "场景已删除或被替换"
+  remove:
+    en: "Remove rule"
+    zh-CN: "删除规则"
+  replace:
+    en: "Use these connections for “%{name}”?"
+    zh-CN: "为「%{name}」使用当前设备组合？"
+  confirm:
+    en: "Save rule"
+    zh-CN: "保存规则"
+  remove_note:
+    en: "This will remove the rule for “%{name}”. Your scene will stay saved."
+    zh-CN: "将删除「%{name}」的规则，保留原场景。"
+  first:
+    en: "Save a scene first, then return here to assign its devices."
+    zh-CN: "请先保存一个场景，再回来设置它对应的设备。"
+  error:
+    en: "Could not update suggestions. Check the device state and existing rules."
+    zh-CN: "无法更新建议，请检查设备状态和已有规则。"
+  dismissed:
+    en: "Dismissed for this setup"
+    zh-CN: "当前组合已忽略"
+  saved:
+    en: "Rule saved"
+    zh-CN: "规则已保存"
+  active:
+    en: "Match · %{name}"
+    zh-CN: "匹配 · %{name}"

@@ -163,6 +163,14 @@ impl QuickPage {
         }
         Ok(())
     }
+    pub fn notify_scene(&self, name: &str) {
+        if let Some(tray) = self.tray.as_ref().filter(|t| t.is_ready()) {
+            tray.notify(
+                "Sill",
+                &app_text!("automation.suggest", name = name.to_string()),
+            );
+        }
+    }
     fn sync_tray(&mut self, w: &Window, cx: &mut Context<Self>) {
         if !self.prefs.tray {
             self.tray_task = None;

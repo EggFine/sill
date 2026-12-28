@@ -263,6 +263,14 @@ impl Panel {
         }
         Ok(plan)
     }
+    fn still_original(&self, step: &Step) -> bool {
+        match step {
+            Step::Position(m) => self.layout.desktop.windows.contains(&m.before),
+            Step::Theme(i, before, _) => self.themes.get(*i) == Some(&Some(*before)),
+            Step::Output(before, _) => self.sound.state.defaults.as_ref() == Some(before),
+            Step::Volume(key, before, _) => self.level(key) == Some(*before),
+        }
+    }
     fn reverse(&self, step: &Step) -> Option<Step> {
         match step {
             Step::Position(m) => {
@@ -424,7 +432,17 @@ pub fn apply(shown: &Panel, action: Action) -> Result<()> {
                 .rposition(|s| live.reverse(s).as_ref() == Some(step))
                 .context("undo changed")?;
             let actual = write_step(step)?;
-            ensure!(actual == *step, "application limited the restored value");
+            if actual != *step {
+                // A constrained window or a rounded volume is still ours.
+                // Read it back as the new starting point for a later retry.
+                match (&mut history.last_mut().unwrap()[index], actual) {
+                    (Step::Position(log), Step::Position(changed)) => log.after = changed.after,
+                    (Step::Volume(_, _, level), Step::Volume(_, _, changed)) => *level = changed,
+                    _ => bail!("unexpected undo result"),
+                }
+                save_history(&history)?;
+                bail!("application limited the restored value");
+            }
             history.last_mut().unwrap().remove(index);
         } else {
             history.last_mut().unwrap().push(step.clone());
@@ -432,8 +450,16 @@ pub fn apply(shown: &Panel, action: Action) -> Result<()> {
             match write_step(step) {
                 Ok(actual) => *history.last_mut().unwrap().last_mut().unwrap() = actual,
                 Err(e) => {
-                    // Keep the pending inverse on ambiguous or failed readback.
-                    // It is executable only if the exact destination is observed.
+                    // A rejected change should not block undo of the successful
+                    // items. Retain the inverse if readback is inconclusive.
+                    if scan().is_ok_and(|p| p.history == history && p.still_original(step)) {
+                        let last = history.last_mut().unwrap();
+                        last.pop();
+                        if last.is_empty() {
+                            history.pop();
+                        }
+                        save_history(&history)?;
+                    }
                     return Err(e);
                 }
             }
