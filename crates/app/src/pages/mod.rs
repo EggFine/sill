@@ -4,6 +4,7 @@ pub mod changes;
 pub mod context_menu;
 pub mod folders;
 pub mod open_warning;
+pub mod personalization;
 
 use gpui_kit::{AppContext as _, Context, Task, Window};
 

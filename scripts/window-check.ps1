@@ -13,10 +13,13 @@ public static class SillWindow {
 }
 '@
 $directory = New-Item -ItemType Directory -Force -Path $Output
-foreach ($page in 'folders','changes') {
+foreach ($page in 'folders','changes','desktop','taskbar','appearance','mouse') {
     foreach ($language in 'zh-CN','en') {
         foreach ($theme in 'light','dark') {
             $arguments = @("--page=$page", "--lang=$language", "--$theme")
+            if ($page -in 'desktop','taskbar','appearance','mouse') {
+                $arguments = @("--page=personalization", "--group=$page", "--lang=$language", "--$theme")
+            }
             $app = Start-Process -FilePath $Program -ArgumentList $arguments -PassThru
             try {
                 for ($i = 0; $i -lt 60 -and !$app.HasExited -and !$app.MainWindowHandle; $i++) {

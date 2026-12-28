@@ -13,6 +13,7 @@ pub mod context_menu;
 pub mod explorer;
 pub mod folders;
 pub mod open_warning;
+pub mod personalization;
 mod sys;
 
 use std::process::ExitCode;

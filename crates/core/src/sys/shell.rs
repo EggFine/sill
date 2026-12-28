@@ -211,3 +211,27 @@ fn directory(ask: impl Fn(&mut [u16]) -> u32) -> PathBuf {
         buffer.get(..length).unwrap_or_default(),
     ))
 }
+
+/// Notify Explorer about its desktop namespace without restarting it.
+pub fn desktop_changed() {
+    use windows::Win32::UI::Shell::{SHCNE_UPDATEDIR, SHCNF_IDLIST, SHChangeNotify};
+    let desktop = [0u16; 2];
+    // SAFETY: a zero-length item terminates the desktop's empty absolute PIDL.
+    // SHCNE_UPDATEDIR takes one such list and copies it during this call.
+    unsafe {
+        SHChangeNotify(
+            SHCNE_UPDATEDIR,
+            SHCNF_IDLIST,
+            Some(desktop.as_ptr().cast()),
+            None,
+        );
+    }
+}
+
+pub fn taskbar_changed() {
+    settings_changed(w!("TraySettings"));
+}
+
+pub fn colors_changed() {
+    settings_changed(w!("ImmersiveColorSet"));
+}

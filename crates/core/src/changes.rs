@@ -4,11 +4,12 @@
 use anyhow::Result;
 
 use crate::context_menu::{self, Presenter, Scope};
-use crate::{Outcome, folders, open_warning};
+use crate::{Outcome, folders, open_warning, personalization};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Id {
     Folder(folders::Setting),
+    Personal(personalization::Setting),
     Menu(Presenter, Scope),
     Warning,
 }
@@ -17,6 +18,7 @@ impl Id {
     pub fn name(self) -> &'static str {
         match self {
             Self::Folder(setting) => setting.id(),
+            Self::Personal(setting) => setting.id(),
             Self::Menu(Presenter::V1, Scope::User) => "menu-v1-user",
             Self::Menu(Presenter::V2, Scope::User) => "menu-v2-user",
             Self::Menu(Presenter::V1, Scope::Machine) => "menu-v1-machine",
@@ -34,6 +36,14 @@ impl Id {
 pub enum State {
     On,
     Off,
+    Left,
+    Center,
+    Hidden,
+    Icon,
+    Box,
+    Label,
+    Dark,
+    Light,
     Inherited,
     Classic,
     Modern,
@@ -56,6 +66,14 @@ impl State {
         match self {
             Self::On => "on",
             Self::Off => "off",
+            Self::Left => "left",
+            Self::Center => "center",
+            Self::Hidden => "hidden",
+            Self::Icon => "icon",
+            Self::Box => "box",
+            Self::Label => "label",
+            Self::Dark => "dark",
+            Self::Light => "light",
             Self::Inherited => "inherited",
             Self::Classic => "classic",
             Self::Modern => "modern",
@@ -87,6 +105,7 @@ impl Id {
     fn read(self) -> Result<Option<Change>> {
         match self {
             Self::Folder(s) => folders::change(s),
+            Self::Personal(s) => s.change(),
             Self::Menu(p, scope) => context_menu::change(p, scope),
             Self::Warning => open_warning::change(),
         }
@@ -95,6 +114,7 @@ impl Id {
     fn restore(self) -> Result<Outcome> {
         match self {
             Self::Folder(s) => s.restore().map(|()| Outcome::Set),
+            Self::Personal(s) => s.restore().map(|()| Outcome::Set),
             Self::Menu(p, scope) => context_menu::restore(p, scope),
             Self::Warning => open_warning::restore(),
         }
@@ -113,6 +133,7 @@ fn scan(mut read: impl FnMut(Id) -> Result<Option<Change>>) -> Inventory {
     for id in folders::Setting::ALL
         .into_iter()
         .map(Id::Folder)
+        .chain(personalization::Setting::ALL.into_iter().map(Id::Personal))
         .chain(menus)
         .chain([Id::Warning])
     {
