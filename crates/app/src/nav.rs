@@ -17,6 +17,7 @@ pub enum Page {
     Layouts,
     Files,
     Scenes,
+    Quick,
     ContextMenu,
     OpenWarning,
     Profiles,
@@ -26,8 +27,9 @@ pub enum Page {
 
 impl Page {
     /// Every page, in the sidebar's order.
-    pub const ALL: [Page; 15] = [
+    pub const ALL: [Page; 16] = [
         Page::Home,
+        Page::Quick,
         Page::Folders,
         Page::Advanced,
         Page::Personalization,
@@ -59,6 +61,7 @@ impl Page {
             Page::Layouts => "layouts",
             Page::Files => "files",
             Page::Scenes => "scenes",
+            Page::Quick => "quick",
             Page::ContextMenu => "context_menu",
             Page::OpenWarning => "open_warning",
             Page::About => "about",
@@ -83,6 +86,7 @@ impl Page {
             Page::Layouts => IconName::Monitor,
             Page::Files => IconName::FileSearch,
             Page::Scenes => IconName::Layers,
+            Page::Quick => IconName::Zap,
             Page::ContextMenu => IconName::SquareMenu,
             Page::OpenWarning => IconName::ShieldAlert,
             Page::About => IconName::Info,

@@ -13,6 +13,13 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  quick:
+    title:
+      en: "Quick actions"
+      zh-CN: "快捷操作"
+    summary:
+      en: "Open tools from here, the system tray or your own keyboard shortcuts."
+      zh-CN: "从这里、系统托盘或自定义快捷键打开常用工具。"
   scenes:
     title:
       en: "Scenes"
@@ -1245,3 +1252,47 @@ paths:
   empty:
     en: "No holders reported in the checked files. This does not guarantee deletion or safe removal."
     zh-CN: "已查文件未报告占用，仍需谨慎删除或拔出设备。"
+
+quick:
+  search:
+    en: "Search settings"
+    zh-CN: "搜索设置"
+  tray:
+    en: "System tray icon"
+    zh-CN: "系统托盘图标"
+  tray_note:
+    en: "Hide Sill using the button below. Closing the window exits Sill."
+    zh-CN: "用下方按钮将窗口隐藏到托盘。关闭窗口会退出 Sill。"
+  hide:
+    en: "Hide to tray"
+    zh-CN: "隐藏到托盘"
+  exit:
+    en: "Quit Sill"
+    zh-CN: "退出 Sill"
+  hotkeys:
+    en: "Global shortcuts"
+    zh-CN: "全局快捷键"
+  hint:
+    en: "Type Ctrl+Alt+S or Ctrl+Shift+Space. Use two or more of Ctrl, Alt and Shift with A–Z, 0–9 or Space. Leave blank to disable. Shortcuts work while Sill runs."
+    zh-CN: "例如 Ctrl+Alt+S 或 Ctrl+Shift+Space。使用 Ctrl、Alt、Shift 中至少两个，加字母、数字或 Space。留空可禁用，仅在 Sill 运行时生效。"
+  apply:
+    en: "Save shortcuts and tray"
+    zh-CN: "保存快捷键和托盘设置"
+  reset:
+    en: "Clear fields"
+    zh-CN: "清空输入"
+  saved:
+    en: "Preferences saved"
+    zh-CN: "设置已保存"
+  error:
+    en: "Could not enable settings. Check the format and conflicts with other apps."
+    zh-CN: "未能启用设置，请检查格式和其他应用的快捷键冲突。"
+  wait:
+    en: "The tray is not ready. The window will stay open."
+    zh-CN: "系统托盘暂不可用，窗口将保持打开。"
+  launch:
+    en: "Open quick actions"
+    zh-CN: "打开快捷操作"
+  open:
+    en: "Open Sill"
+    zh-CN: "打开 Sill"

@@ -21,6 +21,7 @@ use crate::pages::layouts::{self, LayoutsPage};
 use crate::pages::open_warning::{self, OpenWarningPage};
 use crate::pages::personalization::{self, PersonalizationPage};
 use crate::pages::profiles::{self, ProfilesPage};
+use crate::pages::quick::{self, QuickPage};
 use crate::pages::scenes::{self, ScenesPage};
 use crate::pages::startup::{self, StartupPage};
 use crate::pages::updates::{self, Updates};
@@ -34,6 +35,7 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub quick: quick::Tool,
     pub scenes: scenes::Tool,
     pub updates: updates::Tool,
     pub files: files::Tool,
@@ -51,6 +53,7 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        quick: quick::Tool::WINDOWS,
         scenes: scenes::Tool::WINDOWS,
         updates: updates::Tool::WINDOWS,
         files: files::Tool::WINDOWS,
@@ -68,6 +71,7 @@ impl Tools {
 }
 
 pub struct Shell {
+    quick: Entity<QuickPage>,
     scenes: Entity<ScenesPage>,
     updates: Entity<Updates>,
     files: Entity<FilesPage>,
@@ -146,6 +150,18 @@ impl Shell {
         if page == Page::Scenes {
             scenes.update(cx, |v, cx| v.read(window, cx));
         }
+        let quick = cx.new(|_| QuickPage::new(tools.quick));
+        quick.update(cx, |v, cx| v.read(window, cx));
+        cx.subscribe_in(&quick, window, |this, _, event: &quick::Open, w, cx| {
+            if event.0 == Page::Home {
+                this.search(w, cx);
+            } else {
+                this.open(event.0, w, cx);
+                this.page_scroll = SmoothScroll::new();
+                cx.notify();
+            }
+        })
+        .detach();
         let startup = cx.new(|_| StartupPage::new(tools.startup));
         if page == Page::Startup {
             startup.update(cx, |v, cx| v.read(window, cx));
@@ -171,6 +187,7 @@ impl Shell {
             layouts,
             files,
             scenes,
+            quick,
             startup,
             folders: cx.new(|cx| FoldersPage::new(tools.folders, window, cx)),
             changes,
@@ -220,6 +237,7 @@ impl Shell {
                 Page::Layouts => self.layouts.update(cx, |v, cx| v.read(window, cx)),
                 Page::Files => self.files.update(cx, |v, cx| v.read(window, cx)),
                 Page::Scenes => self.scenes.update(cx, |v, cx| v.read(window, cx)),
+                Page::Quick => self.quick.update(cx, |v, cx| v.read(window, cx)),
                 Page::Startup => self.startup.update(cx, |v, cx| v.read(window, cx)),
                 Page::Profiles => self.profiles.update(cx, |view, cx| view.read(window, cx)),
                 Page::Changes => self.changes.update(cx, |view, cx| view.read(window, cx)),
@@ -298,6 +316,14 @@ impl Shell {
                 },
             )
             .push_right(
+                Button::new("quick-open")
+                    .ghost()
+                    .small()
+                    .icon(IconName::Zap)
+                    .tooltip(app_text!("quick.launch"))
+                    .on_click(cx.listener(|this, _, w, cx| this.open(Page::Quick, w, cx))),
+            )
+            .push_right(
                 Button::new("switch-language")
                     .ghost()
                     .small()
@@ -371,6 +397,7 @@ impl Shell {
             Page::Layouts => self.layouts.clone().into_any_element(),
             Page::Files => self.files.clone().into_any_element(),
             Page::Scenes => self.scenes.clone().into_any_element(),
+            Page::Quick => self.quick.clone().into_any_element(),
             Page::Startup => self.startup.clone().into_any_element(),
             Page::Profiles => self.profiles.clone().into_any_element(),
             Page::Changes => self.changes.clone().into_any_element(),
@@ -508,6 +535,8 @@ mod tests {
     /// A Windows of the tests' own: nothing here reaches the real one.
     struct Fake {
         update_checks: usize,
+        binds: usize,
+        fail_bind: bool,
         auto: bool,
         copied: String,
         layout_saved: bool,
@@ -526,7 +555,7 @@ mod tests {
     thread_local! {
         // Background work runs on the test's own thread.
         static FAKE: RefCell<Fake> = const {
-            RefCell::new(Fake { auto:false,update_checks:0,copied:String::new(),layout_saved:false,volume:50,startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
+            RefCell::new(Fake { binds:0,fail_bind:false,auto:false,update_checks:0,copied:String::new(),layout_saved:false,volume:50,startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
         };
     }
 
@@ -557,6 +586,23 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        quick: crate::pages::quick::Tool {
+            read: || Ok(Default::default()),
+            save: |_| Ok(()),
+            register: |_, _| {
+                let fail = fake(|f| {
+                    f.binds += 1;
+                    std::mem::take(&mut f.fail_bind)
+                });
+                if fail {
+                    bail!("in use");
+                }
+                Ok(None)
+            },
+            tray: |_, _| panic!("no live tray"),
+            show: |_| {},
+            hide: |_| false,
+        },
         scenes: crate::pages::scenes::Tool {
             read: || {
                 let mut p = sill_core::scenes::Panel::default();
@@ -1201,6 +1247,21 @@ mod tests {
         click("files-hash", cx);
         click("copy-hash", cx);
         assert_eq!(fake(|f| f.copied.clone()), "a".repeat(64));
+    }
+    #[gpui_kit::test]
+    async fn shortcut_conflict_rolls_back_and_quick_actions_navigate(cx: &mut TestAppContext) {
+        let (window, shell) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-quick", cx);
+        let count = fake(|f| {
+            f.fail_bind = true;
+            f.binds
+        });
+        click("quick-save", cx);
+        assert_eq!(fake(|f| f.binds), count + 2);
+        click("jump-scenes", cx);
+        assert_eq!(cx.update(|cx| shell.read(cx).page), Page::Scenes);
     }
     #[gpui_kit::test]
     async fn empty_scene_preview_requires_no_writes(cx: &mut TestAppContext) {
