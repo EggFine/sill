@@ -14,6 +14,7 @@ use crate::nav::Page;
 use crate::pages::changes::{self, ChangesPage};
 use crate::pages::context_menu::{self, ContextMenuPage};
 use crate::pages::folders::{self, FoldersPage};
+use crate::pages::home::{self, HomePage, Route};
 use crate::pages::open_warning::{self, OpenWarningPage};
 use crate::pages::personalization::{self, PersonalizationPage};
 use crate::pages::profiles::{self, ProfilesPage};
@@ -28,6 +29,7 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub home: home::Tool,
     pub profiles: profiles::Tool,
     pub startup: startup::Tool,
     pub folders: folders::Tool,
@@ -39,6 +41,7 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        home: home::Tool::WINDOWS,
         profiles: profiles::Tool::WINDOWS,
         startup: startup::Tool::WINDOWS,
         folders: folders::Tool::WINDOWS,
@@ -50,6 +53,7 @@ impl Tools {
 }
 
 pub struct Shell {
+    home: Entity<HomePage>,
     page: Page,
     profiles: Entity<ProfilesPage>,
     startup: Entity<StartupPage>,
@@ -76,6 +80,14 @@ impl Shell {
     ) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
+        let home = cx.new(|cx| HomePage::new(tools.home, window, cx));
+        cx.subscribe_in(&home, window, |this, _, route: &Route, w, cx| {
+            this.navigate(route, w, cx)
+        })
+        .detach();
+        if page == Page::Home {
+            home.update(cx, |v, cx| v.read(window, cx));
+        }
         let choose = |groups: &[Group]| {
             if groups.contains(&group) {
                 group
@@ -111,6 +123,7 @@ impl Shell {
         }
         Self {
             page,
+            home,
             personalization,
             quiet,
             advanced,
@@ -127,11 +140,34 @@ impl Shell {
         }
     }
 
+    fn navigate(&mut self, route: &Route, w: &mut Window, cx: &mut Context<Self>) {
+        self.focus.focus(w, cx);
+        if let Some(name) = &route.profile {
+            self.profiles
+                .update(cx, |v, cx| v.compare(name.clone(), w, cx));
+        }
+        self.open(route.page, w, cx);
+        if let Some(group) = route.group {
+            let page = match route.page {
+                Page::Quiet => &self.quiet,
+                Page::Advanced => &self.advanced,
+                _ => &self.personalization,
+            };
+            page.update(cx, |view, cx| view.open_group(group, w, cx));
+        }
+    }
+    fn search(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.open(Page::Home, w, cx);
+        self.page_scroll = SmoothScroll::new();
+        self.home.update(cx, |v, cx| v.focus_search(w, cx));
+        cx.notify();
+    }
     fn open(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         if page != self.page {
             // A change or restore on another page may have invalidated
             // this page's snapshot without the window losing focus.
             match page {
+                Page::Home => self.home.update(cx, |v, cx| v.read(window, cx)),
                 Page::Advanced => self.advanced.update(cx, |v, cx| v.read(window, cx)),
                 Page::Quiet => self.quiet.update(cx, |v, cx| v.read(window, cx)),
                 Page::Personalization => self
@@ -194,8 +230,14 @@ impl Shell {
         let shell = cx.weak_entity();
         Titlebar::new(APP_NAME, img(app_icon()).size(rems(1.5)).flex_shrink_0())
             .navigation(false)
-            // In place of the search box, until there is something to search.
-            .center(div())
+            .center(
+                Button::new("open-search")
+                    .ghost()
+                    .small()
+                    .icon(IconName::Search)
+                    .label(app_text!("home.shortcut"))
+                    .on_click(cx.listener(|this, _, w, cx| this.search(w, cx))),
+            )
             .push_right(
                 Button::new("switch-language")
                     .ghost()
@@ -261,6 +303,7 @@ impl Shell {
                     .child(page.summary()),
             );
         let body = match page {
+            Page::Home => self.home.clone().into_any_element(),
             Page::Advanced => self.advanced.clone().into_any_element(),
             Page::Quiet => self.quiet.clone().into_any_element(),
             Page::Personalization => self.personalization.clone().into_any_element(),
@@ -357,6 +400,16 @@ impl Render for Shell {
         div()
             .id("sill")
             .track_focus(&self.focus)
+            .capture_key_down(cx.listener(|this, e: &KeyDownEvent, w, cx| {
+                if e.keystroke.modifiers.control
+                    && !e.keystroke.modifiers.alt
+                    && !e.keystroke.modifiers.shift
+                    && e.keystroke.key.eq_ignore_ascii_case("k")
+                {
+                    this.search(w, cx);
+                    cx.stop_propagation();
+                }
+            }))
             .relative()
             .size_full()
             .bg(base)
@@ -435,6 +488,13 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        home: crate::pages::home::Tool {
+            scan: || sill_core::home::Dashboard {
+                build: "Windows 11 · 26100".into(),
+                ..Default::default()
+            },
+            save: |_| Ok(()),
+        },
         startup: crate::pages::startup::Tool {
             read: || {
                 use sill_core::startup::*;
@@ -917,6 +977,17 @@ mod tests {
         );
     }
 
+    #[gpui_kit::test]
+    async fn global_search_opens_home_and_shortcuts_without_mutating_settings(
+        cx: &mut TestAppContext,
+    ) {
+        let (window, shell) = open(cx).await;
+        step(window, cx, |w, cx| w.click("open-search", cx));
+        assert_eq!(cx.update(|cx| shell.read(cx).page), Page::Home);
+        step(window, cx, |w, cx| w.click("quick-quiet", cx));
+        assert_eq!(cx.update(|cx| shell.read(cx).page), Page::Quiet);
+        assert!(fake(|f| f.preferences.is_empty()));
+    }
     fn choose_group(window: &mut Window, group: &'static str, cx: &mut App) {
         use gpui_kit::{ElementId, SharedString};
         window.click(

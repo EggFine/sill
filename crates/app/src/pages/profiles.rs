@@ -136,6 +136,9 @@ impl ProfilesPage {
         }
     }
 
+    pub fn compare(&mut self, name: String, w: &mut Window, cx: &mut Context<Self>) {
+        self.run(Action::Open(Some(name)), w, cx);
+    }
     pub fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let action = if self.data.current.is_none() && !self.data.rows.is_empty() {
             Action::New

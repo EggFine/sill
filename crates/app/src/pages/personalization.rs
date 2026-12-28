@@ -84,6 +84,15 @@ impl PersonalizationPage {
         page
     }
 
+    pub fn open_group(&mut self, group: Group, w: &mut Window, cx: &mut Context<Self>) {
+        if self.groups().contains(&group) && !self.applying {
+            self.group = group;
+            self.reviewing = false;
+            self.extra = None;
+            self.extra_error = None;
+            self.read(w, cx);
+        }
+    }
     pub fn pending(&self) -> bool {
         !self.pending.is_empty()
     }

@@ -18,6 +18,9 @@ const USAGE: &str = "\
 Usage: sill-cli <command>
 
 Commands:
+  home                           Inspect the pinned profile and Windows build
+  home pin NAME | home unpin      Choose or clear the startup comparison
+  history                        Last 50 successful changes on this account
   status                         Show the current settings without writing
   folders <name> on|off|restore  Set extensions, hidden, this-pc or recent
   personalize                    List per-user preferences and their choices
@@ -67,6 +70,15 @@ fn run(args: &[&str]) -> ExitCode {
             "--confirm",
         ] => startup(Some((action, id))).map(|_| Outcome::Set),
         ["profiles", rest @ ..] => return profiles::run(rest),
+        ["home"] => dashboard().map(|_| Outcome::Set),
+        ["home", "pin", name] => {
+            sill_core::home::save(sill_core::home::Command::Pin(Some(name.to_string())))
+                .map(|_| Outcome::Set)
+        }
+        ["home", "unpin"] => {
+            sill_core::home::save(sill_core::home::Command::Pin(None)).map(|_| Outcome::Set)
+        }
+        ["history"] => history().map(|_| Outcome::Set),
         ["status"] => status().map(|_| Outcome::Set),
         ["personalize"] => preferences(&Personal::ALL).map(|_| Outcome::Set),
         ["explorer"] => preferences(&Personal::EXPLORER).and_then(|_| {
@@ -384,6 +396,31 @@ fn preferences(settings: &[Personal]) -> Result<()> {
         }
     }
     ensure!(!failed, "some preferences could not be read");
+    Ok(())
+}
+
+fn dashboard() -> Result<()> {
+    let d = sill_core::home::scan();
+    println!("{}", d.build);
+    if let (Some(name), Some(s)) = (d.settings.profile, d.summary) {
+        println!(
+            "{name}  matching={} available={} managed={} conflicts={} unavailable={} errors={}",
+            s.matching, s.changed, s.managed, s.conflicts, s.unavailable, s.errors
+        );
+    } else {
+        println!("No active profile.");
+    }
+    for e in &d.errors {
+        eprintln!("{e}");
+    }
+    ensure!(d.errors.is_empty(), "home scan incomplete");
+    Ok(())
+}
+fn history() -> Result<()> {
+    let d = sill_core::home::scan();
+    for event in d.events {
+        println!("{}  {}  {}", event.time, event.key, event.action);
+    }
     Ok(())
 }
 

@@ -78,13 +78,18 @@ impl Setting {
     }
 
     pub fn set(self, on: bool) -> Result<()> {
+        let changed = self.status()? != Some(on);
         self.apply(self.key(), BACKUP, Some(on))?;
+        if changed {
+            crate::home::record(self.id(), if on { "on" } else { "off" });
+        }
         shell::folders_changed();
         Ok(())
     }
 
     pub fn restore(self) -> Result<()> {
         self.apply(self.key(), BACKUP, None)?;
+        crate::home::record(self.id(), "restore");
         shell::folders_changed();
         Ok(())
     }

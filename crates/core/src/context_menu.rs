@@ -162,6 +162,16 @@ pub fn set(style: Style) -> Result<Outcome> {
         status()?.style == style,
         "Windows kept the menu it had; other software may be setting it"
     );
+    if resolve(facts).style != style {
+        crate::home::record(
+            "context_menu",
+            if style == Style::Classic {
+                "classic"
+            } else {
+                "modern"
+            },
+        );
+    }
     Ok(Outcome::Set)
 }
 

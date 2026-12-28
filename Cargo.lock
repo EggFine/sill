@@ -6760,7 +6760,7 @@ dependencies = [
 
 [[package]]
 name = "sill"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "gpui-kit",
@@ -6775,7 +6775,7 @@ dependencies = [
 
 [[package]]
 name = "sill-cli"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "sill-core",
@@ -6783,9 +6783,10 @@ dependencies = [
 
 [[package]]
 name = "sill-core"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
+ "chrono",
  "serde",
  "serde_json",
  "sha2",

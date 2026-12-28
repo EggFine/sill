@@ -13,6 +13,8 @@ pub mod context_menu;
 mod enhancements;
 pub mod explorer;
 pub mod folders;
+pub mod home;
+mod local;
 pub mod open_warning;
 pub mod personalization;
 pub mod profiles;

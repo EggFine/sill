@@ -13,6 +13,13 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  home:
+    title:
+      en: "Home"
+      zh-CN: "首页"
+    summary:
+      en: "Check your preferences and find a tool. Scans never change Windows settings."
+      zh-CN: "核对常用方案，查找需要的工具。检查时不会改动 Windows 设置。"
   advanced:
     title:
       en: "Explorer options"
@@ -813,3 +820,77 @@ startup:
   empty:
     en: "No entries in this view."
     zh-CN: "此筛选条件下没有启动项。"
+
+home:
+  find:
+    en: "Search tools and settings"
+    zh-CN: "搜索工具和设置"
+  shortcut:
+    en: "Search  Ctrl+K"
+    zh-CN: "搜索  Ctrl+K"
+  pin:
+    en: "Add to favorites"
+    zh-CN: "收藏到首页"
+  unpin:
+    en: "Remove from favorites"
+    zh-CN: "取消收藏"
+  check:
+    en: "Profile check"
+    zh-CN: "方案检查"
+  no_profile:
+    en: "No profile pinned"
+    zh-CN: "不固定方案"
+  matched:
+    en: "Matching"
+    zh-CN: "符合预期"
+  different:
+    en: "Can apply"
+    zh-CN: "可应用"
+  managed:
+    en: "Managed"
+    zh-CN: "策略管理"
+  conflicts:
+    en: "Conflicts"
+    zh-CN: "外部修改"
+  unavailable:
+    en: "Unavailable"
+    zh-CN: "不可用"
+  errors:
+    en: "Read errors"
+    zh-CN: "读取失败"
+  compare_note:
+    en: "Review differences before applying."
+    zh-CN: "核对差异后按需应用。"
+  first:
+    en: "Save your preferred settings, then select a profile here to check at launch."
+    zh-CN: "先保存一份常用设置，再回到这里选中方案。以后打开时会自动核对。"
+  review:
+    en: "Review"
+    zh-CN: "查看差异"
+  empty:
+    en: "No matches. Try a shorter keyword."
+    zh-CN: "未找到匹配项，试试更短的关键词。"
+  favorites:
+    en: "Favorites"
+    zh-CN: "我的收藏"
+  hint:
+    en: "Search for a tool, then use the bookmark to keep it here."
+    zh-CN: "在搜索结果中点击书签，就能把常用功能收藏到首页。"
+  recent:
+    en: "Recent changes"
+    zh-CN: "最近修改"
+  no_history:
+    en: "Changes made in Sill will appear here."
+    zh-CN: "通过 Sill 修改设置后，记录会显示在这里。"
+  more:
+    en: "Show all"
+    zh-CN: "展开全部"
+  less:
+    en: "Collapse"
+    zh-CN: "收起"
+  clear:
+    en: "Clear history"
+    zh-CN: "清空记录"
+  confirm_clear:
+    en: "Clear local history? Your backups will stay intact."
+    zh-CN: "清空本机修改记录？原始备份仍会保留。"

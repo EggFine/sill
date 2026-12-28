@@ -90,6 +90,7 @@ pub fn set(asks: bool) -> Result<Outcome> {
         status()?.asks == asks,
         "another policy on this computer decides this"
     );
+    crate::home::record("open_warning", if asks { "ask" } else { "quiet" });
     Ok(Outcome::Set)
 }
 

@@ -97,7 +97,7 @@ fn main() -> ExitCode {
                 }),
                 ..window_options()
             };
-            let page = args.page.unwrap_or(Page::Personalization);
+            let page = args.page.unwrap_or(Page::Home);
             let group = args.group.unwrap_or(Group::Desktop);
             // The window opens asynchronously; dropping this task would cancel it.
             let opening = gpui_kit::open_window(options, cx, move |window, cx| {
