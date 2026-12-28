@@ -153,6 +153,31 @@ fn fetch(release: &Release) -> Result<Vec<u8>> {
     ensure!(code == 200, "GitHub HTTP {code}");
     Ok(body)
 }
+#[cfg(windows)]
+fn zone_stream(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(":Zone.Identifier");
+    name.into()
+}
+// WinHTTP returns raw bytes. Preserve the Internet zone on the newly
+// created ZIP so Windows can apply its usual checks when it is unpacked.
+#[cfg(windows)]
+fn mark_download(path: &Path, release: &Release) -> Result<()> {
+    let zone = zone_stream(path);
+    let url = format!(
+        "{RELEASES}/download/v{}/{}",
+        release.version(),
+        release.name()
+    );
+    let mark = format!("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={url}\r\n");
+    fs::write(&zone, &mark).context("could not mark download origin")?;
+    ensure!(
+        fs::read_to_string(zone)? == mark,
+        "download origin not saved"
+    );
+    Ok(())
+}
+
 fn stage(
     dir: &Path,
     release: &Release,
@@ -178,6 +203,8 @@ fn stage(
         file.write_all(&bytes)?;
         file.sync_all()?;
         drop(file);
+        #[cfg(windows)]
+        mark_download(&tmp, release)?;
         ensure!(
             files::hash(&tmp)? == release.sha256,
             "saved ZIP failed verification"
@@ -277,6 +304,12 @@ mod tests {
         assert!(stage(&dir, &r, || Ok(bad)).is_err());
         assert!(!dir.exists());
         let path = stage(&dir, &r, || Ok(DATA.to_vec()))?;
+        #[cfg(windows)]
+        {
+            let mark = fs::read_to_string(zone_stream(&path))?;
+            assert!(mark.lines().any(|s| s == "ZoneId=3"));
+            assert!(mark.contains(&format!("HostUrl={RELEASES}/download/v1.10.0/{}", r.name())));
+        }
         assert_eq!(stage(&dir, &r, || panic!("already cached"))?, path);
         fs::write(&path, b"other")?;
         assert!(stage(&dir, &r, || panic!("must not replace")).is_err());
