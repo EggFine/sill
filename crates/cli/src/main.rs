@@ -5,7 +5,7 @@
 use std::process::ExitCode;
 
 use anyhow::{Result, ensure};
-use sill_core::changes::{self, State};
+use sill_core::changes::{self, ResultKind, State};
 use sill_core::context_menu::{self, Presenter, Style};
 use sill_core::folders::Setting;
 use sill_core::{Outcome, explorer, open_warning};
@@ -85,11 +85,11 @@ fn exit_code(done: Result<Outcome>) -> ExitCode {
 }
 
 fn list() -> Result<()> {
-    let items = changes::list()?;
-    if items.is_empty() {
+    let inventory = changes::list();
+    if inventory.items.is_empty() && inventory.errors.is_empty() {
         println!("No changes by Sill.");
     }
-    for item in items {
+    for item in inventory.items {
         println!(
             "{}  {} -> {}{}{}",
             item.id.name(),
@@ -107,30 +107,63 @@ fn list() -> Result<()> {
             }
         );
     }
+    for (id, why) in &inventory.errors {
+        eprintln!("{}: {why}", id.name());
+    }
+    ensure!(
+        inventory.errors.is_empty(),
+        "some backups could not be read"
+    );
     Ok(())
 }
 
 fn restore(name: Option<&str>) -> Result<Outcome> {
-    let mut items = changes::list()?;
+    let mut inventory = changes::list();
     if let Some(name) = name {
-        items.retain(|item| item.id.name() == name);
-        ensure!(!items.is_empty(), "no Sill backup for {name}");
+        inventory.items.retain(|item| item.id.name() == name);
+        if let Some((_, error)) = inventory.errors.iter().find(|(id, _)| id.name() == name) {
+            anyhow::bail!("{name}: {error}");
+        }
+        ensure!(!inventory.items.is_empty(), "no Sill backup for {name}");
+        ensure!(!inventory.items[0].conflict, "{name} changed outside Sill");
     } else {
-        items.retain(|item| {
-            if item.conflict {
-                eprintln!("Skipped {} (changed outside Sill).", item.id.name());
-            }
-            !item.conflict
-        });
-    }
-    let outcome = changes::restore(&items)?;
-    if outcome == Outcome::Set {
-        println!("Restored {} settings.", items.len());
-        if context_menu::status()?.restart_pending {
-            println!("Restart File Explorer to finish: restart-explorer");
+        for (id, why) in &inventory.errors {
+            eprintln!("Skipped {}: {why}", id.name());
         }
     }
-    Ok(outcome)
+    let mut done = 0;
+    let mut declined = false;
+    let mut failed = name.is_none() && !inventory.errors.is_empty();
+    for (id, result) in changes::restore(&inventory.items) {
+        let key = id.name();
+        match result {
+            ResultKind::Restored => {
+                done += 1;
+                println!("Restored {key}.");
+            }
+            ResultKind::Skipped => eprintln!("Skipped {key} (changed outside Sill)."),
+            ResultKind::NotRun => eprintln!("Not run: {key}."),
+            ResultKind::Declined => {
+                declined = true;
+                eprintln!("Cancelled: {key}.");
+            }
+            ResultKind::Failed(why) => {
+                failed = true;
+                eprintln!("Failed {key}: {why}");
+            }
+        }
+    }
+    println!("Restored {done} settings.");
+    match context_menu::status() {
+        Ok(s) if s.restart_pending => println!("Restart File Explorer to finish: restart-explorer"),
+        Err(e) => eprintln!("Could not check the Explorer restart status: {e:#}"),
+        _ => {}
+    }
+    if declined {
+        return Ok(Outcome::Declined);
+    }
+    ensure!(!failed, "restore incomplete");
+    Ok(Outcome::Set)
 }
 
 fn status() -> Result<()> {

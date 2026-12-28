@@ -1,7 +1,7 @@
 //! Only records with a Sill backup appear here. No registry path, value or
 //! command is accepted from the caller when a record is restored.
 
-use anyhow::{Result, ensure};
+use anyhow::Result;
 
 use crate::context_menu::{self, Presenter, Scope};
 use crate::{Outcome, folders, open_warning};
@@ -76,38 +76,204 @@ pub struct Change {
     pub conflict: bool,
 }
 
-pub fn list() -> Result<Vec<Change>> {
-    let mut items = Vec::new();
-    folders::changes(&mut items)?;
-    context_menu::changes(&mut items)?;
-    items.extend(open_warning::change()?);
-    Ok(items)
+/// Reading a damaged entry must not hide unrelated backups.
+#[derive(Debug, Default)]
+pub struct Inventory {
+    pub items: Vec<Change>,
+    pub errors: Vec<(Id, String)>,
 }
 
-/// Restore only the items the user saw, in order. Stop on the first failure
-/// or cancellation. Completed steps have already cleared their own backups.
-pub fn restore(items: &[Change]) -> Result<Outcome> {
-    ensure!(
-        !items.iter().any(|item| item.conflict),
-        "setting changed outside Sill"
-    );
-    let current = list()?;
-    ensure!(
-        items.iter().all(|item| current.contains(item)),
-        "settings changed after the list was opened, review them again"
-    );
-    for item in items {
-        let result = match item.id {
-            Id::Folder(setting) => {
-                setting.restore()?;
-                Outcome::Set
-            }
-            Id::Menu(presenter, scope) => context_menu::restore(presenter, scope)?,
-            Id::Warning => open_warning::restore()?,
-        };
-        if result == Outcome::Declined {
-            return Ok(result);
+impl Id {
+    fn read(self) -> Result<Option<Change>> {
+        match self {
+            Self::Folder(s) => folders::change(s),
+            Self::Menu(p, scope) => context_menu::change(p, scope),
+            Self::Warning => open_warning::change(),
         }
     }
-    Ok(Outcome::Set)
+
+    fn restore(self) -> Result<Outcome> {
+        match self {
+            Self::Folder(s) => s.restore().map(|()| Outcome::Set),
+            Self::Menu(p, scope) => context_menu::restore(p, scope),
+            Self::Warning => open_warning::restore(),
+        }
+    }
+}
+
+pub fn list() -> Inventory {
+    scan(Id::read)
+}
+
+fn scan(mut read: impl FnMut(Id) -> Result<Option<Change>>) -> Inventory {
+    let menus = [Presenter::V1, Presenter::V2]
+        .into_iter()
+        .flat_map(|p| [Scope::User, Scope::Machine].map(|scope| Id::Menu(p, scope)));
+    let mut inventory = Inventory::default();
+    for id in folders::Setting::ALL
+        .into_iter()
+        .map(Id::Folder)
+        .chain(menus)
+        .chain([Id::Warning])
+    {
+        match read(id) {
+            Ok(change) => inventory.items.extend(change),
+            Err(e) => inventory.errors.push((id, format!("{e:#}"))),
+        }
+    }
+    inventory
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ResultKind {
+    Restored,
+    Skipped,
+    Declined,
+    Failed(String),
+    NotRun,
+}
+
+pub type Report = Vec<(Id, ResultKind)>;
+
+/// Preflight all selected entries. Recheck each immediately before writing,
+/// since an earlier step may have waited for a permission prompt.
+pub fn restore(items: &[Change]) -> Report {
+    execute(items, Id::read, Id::restore)
+}
+
+fn execute(
+    items: &[Change],
+    mut read: impl FnMut(Id) -> Result<Option<Change>>,
+    mut write: impl FnMut(Id) -> Result<Outcome>,
+) -> Report {
+    use ResultKind::*;
+    let mut report: Report = items
+        .iter()
+        .map(|item| (item.id, if item.conflict { Skipped } else { NotRun }))
+        .collect();
+    let mut check = |item: &Change| match read(item.id) {
+        Ok(Some(now)) if now == *item => Ok(()),
+        Ok(_) => Err(Failed("setting changed since it was displayed".into())),
+        Err(e) => Err(Failed(format!("{e:#}"))),
+    };
+    for (item, (_, result)) in items.iter().zip(&mut report) {
+        if !item.conflict
+            && let Err(error) = check(item)
+        {
+            *result = error;
+            return report;
+        }
+    }
+    for (item, (id, result)) in items.iter().zip(&mut report) {
+        if item.conflict {
+            continue;
+        }
+        *result = match check(item) {
+            Err(error) => error,
+            Ok(()) => match write(*id) {
+                Ok(Outcome::Set) => Restored,
+                Ok(Outcome::Declined) => Declined,
+                Err(e) => Failed(format!("{e:#}")),
+            },
+        };
+        if *result != Restored {
+            break;
+        }
+    }
+    report
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ResultKind::*;
+    use super::*;
+    use folders::Setting::*;
+
+    fn entry(id: Id) -> Change {
+        Change {
+            id,
+            before: State::Off,
+            current: State::On,
+            conflict: false,
+        }
+    }
+
+    #[test]
+    fn a_bad_backup_does_not_hide_its_neighbours() {
+        let good = Id::Folder(Hidden);
+        let broken = Id::Folder(Extensions);
+        let inventory = scan(|id| {
+            if id == broken {
+                anyhow::bail!("invalid backup");
+            }
+            Ok((id == good).then(|| entry(id)))
+        });
+        assert_eq!(inventory.items, [entry(good)]);
+        assert_eq!(inventory.errors, [(broken, "invalid backup".to_owned())]);
+    }
+
+    #[test]
+    fn report_preserves_skips_and_stops_at_a_declined_or_failed_step() {
+        let a = Id::Folder(Hidden);
+        let b = Id::Folder(Recent);
+        let c = Id::Menu(Presenter::V2, Scope::Machine);
+        let d = Id::Warning;
+        let mut items = [a, b, c, d].map(entry);
+        items[1].conflict = true;
+        for failure in [false, true] {
+            let mut wrote = Vec::new();
+            let results = execute(
+                &items,
+                |id| Ok(Some(entry(id))),
+                |id| {
+                    wrote.push(id);
+                    if id == c {
+                        if failure {
+                            anyhow::bail!("busy");
+                        }
+                        return Ok(Outcome::Declined);
+                    }
+                    Ok(Outcome::Set)
+                },
+            );
+            assert_eq!(wrote, [a, c]);
+            let stop = if failure {
+                Failed("busy".into())
+            } else {
+                Declined
+            };
+            assert_eq!(
+                results,
+                [(a, Restored), (b, Skipped), (c, stop), (d, NotRun)]
+            );
+        }
+    }
+
+    #[test]
+    fn no_writes_on_stale_confirmation_and_no_overwriting_a_later_change() {
+        let a = Id::Folder(Extensions);
+        let b = Id::Folder(Hidden);
+        for changed_at in [1, 2] {
+            let mut reads = 0;
+            let mut writes = Vec::new();
+            let result = execute(
+                &[entry(a), entry(b)],
+                |id| {
+                    if id == b {
+                        reads += 1;
+                        if reads == changed_at {
+                            return Ok(None);
+                        }
+                    }
+                    Ok(Some(entry(id)))
+                },
+                |id| {
+                    writes.push(id);
+                    Ok(Outcome::Set)
+                },
+            );
+            assert_eq!(writes, if changed_at == 1 { vec![] } else { vec![a] });
+            assert!(matches!(result[1].1, Failed(_)));
+        }
+    }
 }

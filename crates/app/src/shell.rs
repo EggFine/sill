@@ -322,7 +322,8 @@ mod tests {
         },
         changes: changes::Tool {
             read: || {
-                Ok(fake(|f| changes::Status {
+                fake(|f| changes::Status {
+                    errors: Vec::new(),
                     items: f
                         .edits
                         .iter()
@@ -334,14 +335,17 @@ mod tests {
                         })
                         .collect(),
                     restart_pending: f.pending,
-                }))
+                })
             },
             restore: |items| {
                 fake(|f| {
                     f.edits
                         .retain(|s| !items.iter().any(|i| i.id == Id::Folder(*s)))
                 });
-                Ok(Outcome::Set)
+                items
+                    .iter()
+                    .map(|item| (item.id, sill_core::changes::ResultKind::Restored))
+                    .collect()
             },
         },
         context_menu: CONTEXT_MENU,
@@ -582,6 +586,13 @@ mod tests {
         click("restore-all", cx);
         click("confirm-yes", cx);
         assert!(fake(|f| f.edits.is_empty()));
+        step(window, cx, |window, cx| {
+            assert!(window.try_find("dismiss-report").is_some());
+            window.click("dismiss-report", cx);
+        });
+        step(window, cx, |window, _| {
+            assert!(window.try_find("dismiss-report").is_none())
+        });
         click("neo-settings-nav-folders", cx);
         step(window, cx, |window, _| {
             assert_eq!(window.find("extensions").checked(), Some(false));

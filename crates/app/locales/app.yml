@@ -235,15 +235,33 @@ changes:
   confirm_note:
     en: "Sill will restore the original values in order. Cancelling a permission prompt stops there. Completed changes stay restored."
     zh-CN: "Sill 将逐项写回原值。取消管理员授权会停止后续操作，已还原的设置会保留。"
-  stopped:
-    en: "Permission declined. The remaining settings were left unchanged."
-    zh-CN: "已取消授权，剩余设置未更改。"
+  restored:
+    en: "Restored"
+    zh-CN: "已还原"
+  cancelled:
+    en: "Permission declined"
+    zh-CN: "已取消授权"
+  error:
+    en: "Failed · %{reason}"
+    zh-CN: "还原失败 · %{reason}"
+  not_run:
+    en: "Not attempted"
+    zh-CN: "未执行"
+  skipped:
+    en: "Skipped due to conflict"
+    zh-CN: "已跳过冲突项"
+  report:
+    en: "Last restore"
+    zh-CN: "上次还原结果"
+  dismiss:
+    en: "Dismiss"
+    zh-CN: "收起"
+  unreadable:
+    en: "Couldn’t read %{name}"
+    zh-CN: "无法读取「%{name}」"
   restart:
     en: "Go to Context menu to restart Explorer when you’re ready."
     zh-CN: "准备好后，前往「右键菜单」页重启资源管理器。"
-  failed:
-    en: "Couldn’t read or restore settings"
-    zh-CN: "无法读取或还原设置"
 
 state:
   "on":

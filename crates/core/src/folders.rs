@@ -164,11 +164,8 @@ fn original(saved: &Value) -> Option<&Value> {
     (saved != &Value::text("missing")).then_some(saved)
 }
 
-pub(crate) fn changes(items: &mut Vec<Change>) -> Result<()> {
-    for setting in Setting::ALL {
-        items.extend(setting.change(setting.key(), BACKUP)?);
-    }
-    Ok(())
+pub(crate) fn change(setting: Setting) -> Result<Option<Change>> {
+    setting.change(setting.key(), BACKUP)
 }
 
 #[cfg(test)]

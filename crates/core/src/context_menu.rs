@@ -498,18 +498,13 @@ impl Step {
     }
 }
 
-pub(crate) fn changes(items: &mut Vec<Change>) -> Result<()> {
-    for presenter in [Presenter::V1, Presenter::V2] {
-        for scope in [Scope::User, Scope::Machine] {
-            let step = Step {
-                scope,
-                presenter,
-                action: Action::Restore,
-            };
-            items.extend(step.change()?);
-        }
+pub(crate) fn change(presenter: Presenter, scope: Scope) -> Result<Option<Change>> {
+    Step {
+        scope,
+        presenter,
+        action: Action::Restore,
     }
-    Ok(())
+    .change()
 }
 
 pub(crate) fn restore(presenter: Presenter, scope: Scope) -> Result<Outcome> {
