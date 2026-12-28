@@ -1204,8 +1204,11 @@ scenes:
     en: "Only listed changes apply. Missing devices, protected settings and unmatched windows are skipped."
     zh-CN: "仅执行列出的修改。缺失设备、受限制的设置和无法匹配的窗口会跳过。"
   empty:
-    en: "No scenes yet. Save your first setup above."
-    zh-CN: "还没有场景，可在上方保存第一个环境。"
+    en: "No scenes yet. Name your first scene and choose what to save."
+    zh-CN: "还没有场景。给第一个场景取个名字，再选择要保存的项目。"
+  select:
+    en: "Choose an available item. If an item is missing, check your devices and refresh."
+    zh-CN: "请选择可用的项目。若缺少设备，请检查连接后刷新。"
   unavailable:
     en: "Disconnected"
     zh-CN: "未连接"

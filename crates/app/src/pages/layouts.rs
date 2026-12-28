@@ -22,6 +22,19 @@ impl Tool {
     };
 }
 
+/// The primary screen sorts first, so the list index can differ from
+/// the number Windows shows on the physical display.
+pub(super) fn display_label(id: &str) -> SharedString {
+    match id
+        .strip_prefix(r"\\.\DISPLAY")
+        .or_else(|| id.strip_prefix("DISPLAY"))
+        .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    {
+        Some(n) => app_text!("rescue.move", n = n.to_owned()),
+        None => id.to_owned().into(),
+    }
+}
+
 pub struct LayoutsPage {
     tool: Tool,
     data: Panel,
@@ -117,6 +130,11 @@ impl LayoutsPage {
                             )
                         })
                         .collect::<Vec<_>>();
+                    if let Change::Rescue(i) | Change::Gather(i) | Change::Move(_, i) = change
+                        && let Some(screen) = this.data.desktop.screens.get(i)
+                    {
+                        rows.insert(0, display_label(&screen.id).to_string());
+                    }
                     if plan.moves.len() > 6 {
                         rows.push(format!("… +{}", plan.moves.len() - 6));
                     }
@@ -231,9 +249,13 @@ impl Render for LayoutsPage {
         body = body.child(rescue);
         for (i, screen) in desktop.screens.iter().enumerate() {
             let name = if screen.primary {
-                format!("{} · {}", screen.id, app_text!("layouts.primary"))
+                format!(
+                    "{} · {}",
+                    display_label(&screen.id),
+                    app_text!("layouts.primary")
+                )
             } else {
-                screen.id.clone()
+                display_label(&screen.id).to_string()
             };
             let mut row = SettingRow::new(name).wide(true).note(format!(
                 "{} × {} · ({}, {})",
@@ -311,7 +333,11 @@ impl Render for LayoutsPage {
             let mut row = SettingRow::new(w.title.clone())
                 .note(format!(
                     "{} · ({}, {}) {} × {}",
-                    w.screen.id, w.frame.x, w.frame.y, w.frame.w, w.frame.h
+                    display_label(&w.screen.id),
+                    w.frame.x,
+                    w.frame.y,
+                    w.frame.w,
+                    w.frame.h
                 ))
                 .wide(true);
             if desktop.screens.len() > 1 {
@@ -320,7 +346,7 @@ impl Render for LayoutsPage {
                     if s.id != w.screen.id {
                         actions = actions.child(self.button(
                             format!("move-{index}-{i}"),
-                            app_text!("rescue.move", n = i + 1),
+                            display_label(&s.id),
                             Change::Move(index, i),
                             cx,
                         ));

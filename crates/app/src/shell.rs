@@ -1351,6 +1351,19 @@ mod tests {
         assert_eq!(cx.update(|cx| shell.read(cx).page), Page::Scenes);
     }
     #[gpui_kit::test]
+    async fn a_missing_playback_device_cannot_be_selected_for_a_scene(cx: &mut TestAppContext) {
+        let (window, _) = open(cx).await;
+        step(window, cx, |w, cx| w.click("neo-settings-nav-scenes", cx));
+        step(window, cx, |w, cx| {
+            assert_eq!(w.find("part-1").checked(), Some(false));
+            assert_eq!(w.find("part-2").checked(), Some(false));
+            w.click("part-1", cx);
+        });
+        step(window, cx, |w, _| {
+            assert_eq!(w.find("part-1").checked(), Some(false))
+        });
+    }
+    #[gpui_kit::test]
     async fn empty_scene_preview_requires_no_writes(cx: &mut TestAppContext) {
         let (window, _) = open(cx).await;
         let click =

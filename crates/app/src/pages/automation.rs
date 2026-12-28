@@ -44,13 +44,19 @@ fn label(source: Source) -> SharedString {
         Source::Both => app_text!("automation.both"),
     }
 }
-fn names(list: &Option<Vec<(String, String)>>) -> SharedString {
+fn names(list: &Option<Vec<(String, String)>>, displays: bool) -> SharedString {
     match list {
         None => app_text!("automation.unknown"),
         Some(items) if items.is_empty() => app_text!("automation.none"),
         Some(items) => items
             .iter()
-            .map(|(_, n)| n.as_str())
+            .map(|(_, n)| {
+                if displays {
+                    super::layouts::display_label(n).to_string()
+                } else {
+                    n.clone()
+                }
+            })
             .collect::<Vec<_>>()
             .join(" · ")
             .into(),
@@ -180,12 +186,14 @@ impl AutomationPage {
                     Change::Bind(_, source) => {
                         let devices = &this.data.devices;
                         let values = match source {
-                            Source::Screens => names(&devices.screens),
-                            Source::Outputs => names(&devices.outputs),
-                            Source::Both => {
-                                format!("{}\n{}", names(&devices.screens), names(&devices.outputs))
-                                    .into()
-                            }
+                            Source::Screens => names(&devices.screens, true),
+                            Source::Outputs => names(&devices.outputs, false),
+                            Source::Both => format!(
+                                "{}\n{}",
+                                names(&devices.screens, true),
+                                names(&devices.outputs, false)
+                            )
+                            .into(),
                         };
                         (detail.clone(), values, app_text!("automation.confirm"))
                     }
@@ -310,12 +318,12 @@ impl Render for AutomationPage {
                     .gap_2()
                     .child(
                         SettingRow::new(label(Source::Screens))
-                            .note(names(&self.data.devices.screens)),
+                            .note(names(&self.data.devices.screens, true)),
                     )
                     .child(separator(cx))
                     .child(
                         SettingRow::new(label(Source::Outputs))
-                            .note(names(&self.data.devices.outputs)),
+                            .note(names(&self.data.devices.outputs, false)),
                     ),
             );
         if !self.data.rules().is_empty() {

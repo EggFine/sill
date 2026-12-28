@@ -369,22 +369,38 @@ impl Render for ScenesPage {
             return body;
         };
         let mut checks = h_flex().gap_3().flex_wrap();
-        for (i, (label, on)) in [
-            (app_text!("scenes.windows"), self.parts.windows),
-            (app_text!("scenes.outputs"), self.parts.output),
+        let available = self.data.available_parts();
+        let mut any = false;
+        for (i, (label, on, enabled)) in [
+            (
+                app_text!("scenes.windows"),
+                self.parts.windows,
+                available.windows,
+            ),
+            (
+                app_text!("scenes.outputs"),
+                self.parts.output,
+                available.output,
+            ),
             (
                 app_text!("scenes.volume"),
-                self.parts.level && self.parts.output,
+                self.parts.level,
+                available.level && self.parts.output,
             ),
-            (app_text!("scenes.themes"), self.parts.themes),
+            (
+                app_text!("scenes.themes"),
+                self.parts.themes,
+                available.themes,
+            ),
         ]
         .into_iter()
         .enumerate()
         {
+            any |= on && enabled;
             checks = checks.child(
                 Checkbox::new(SharedString::from(format!("part-{i}")))
-                    .checked(on)
-                    .disabled(i == 2 && !self.parts.output)
+                    .checked(on && enabled)
+                    .disabled(!enabled)
                     .label(label)
                     .on_click(cx.listener(move |this, value: &bool, _, cx| {
                         match i {
@@ -414,9 +430,13 @@ impl Render for ScenesPage {
                         ),
                 )
                 .child(checks)
+                .when(!any, |d| {
+                    d.child(div().text_sm().child(app_text!("scenes.select")))
+                })
                 .child(
                     h_flex().child(
                         Button::new("scene-save")
+                            .disabled(!any)
                             .small()
                             .primary()
                             .label(app_text!("scenes.save"))

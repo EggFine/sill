@@ -142,6 +142,24 @@ impl Panel {
     fn available(&self, d: &Defaults) -> bool {
         self.output_name(&d.console).is_some() && self.output_name(&d.media).is_some()
     }
+    fn current_output(&self) -> Option<&Defaults> {
+        self.sound
+            .state
+            .defaults
+            .as_ref()
+            .filter(|d| self.available(d))
+    }
+    pub fn available_parts(&self) -> Parts {
+        let output = self.current_output();
+        Parts {
+            windows: !self.layout.desktop.windows.is_empty(),
+            output: output.is_some(),
+            level: output
+                .and_then(|o| self.level(&audio::key(&o.media, None)))
+                .is_some(),
+            themes: self.themes.iter().flatten().any(Option::is_some),
+        }
+    }
     pub fn capture(&self, name: &str, parts: Parts) -> Result<Scene> {
         validate_name(name)?;
         ensure!(
@@ -158,11 +176,7 @@ impl Panel {
             vec![]
         };
         let output = if parts.output {
-            self.sound
-                .state
-                .defaults
-                .clone()
-                .filter(|d| self.available(d))
+            self.current_output().cloned()
         } else {
             None
         };
@@ -496,6 +510,33 @@ mod tests {
             p.levels.push((audio::key(name, None), 0.25f32.to_bits()));
         }
         p
+    }
+    #[test]
+    fn only_available_components_are_offered_for_capture() {
+        let mut p = panel();
+        assert_eq!(
+            p.available_parts(),
+            Parts {
+                windows: false,
+                output: true,
+                level: true,
+                themes: true
+            }
+        );
+        p.levels.clear();
+        p.themes = [Some(None), None];
+        assert_eq!(
+            p.available_parts(),
+            Parts {
+                windows: false,
+                output: true,
+                level: false,
+                themes: false
+            }
+        );
+        p.sound.state.outputs.clear();
+        assert!(!p.available_parts().output);
+        assert!(p.capture("Missing", Parts::ALL).is_err());
     }
     #[test]
     fn capture_skips_missing_devices_and_rejects_duplicate_names() -> Result<()> {

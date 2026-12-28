@@ -66,11 +66,11 @@ jobs:
         if: matrix.task == 'portable'
         run: |
           New-Item -ItemType Directory -Path portable
-          Copy-Item target/dist/sill.exe,target/dist/sill-cli.exe,scripts/check-windows11.ps1,README.md,LICENSE portable/
+          Copy-Item target/dist/sill.exe,target/dist/sill-cli.exe,scripts/check-windows11.ps1,scripts/check-hardware.ps1,README.md,LICENSE portable/
           Push-Location portable
           ./sill-cli.exe --help
           if ($LASTEXITCODE -ne 0) { throw "CLI smoke test failed" }
-          Get-FileHash *.exe,check-windows11.ps1 -Algorithm SHA256 |
+          Get-FileHash *.exe,check-windows11.ps1,check-hardware.ps1 -Algorithm SHA256 |
             ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
             Set-Content -Encoding ascii SHA256SUMS.txt
           Pop-Location
@@ -112,6 +112,7 @@ jobs:
           if (Test-Path 'HKCU:\Software\Sill\Backup','HKLM:\Software\Sill\Backup','HKCU:\Software\Sill\Local' | Where-Object { $_ }) {
             throw "Expected a clean runner before the read-only check"
           }
+          ./portable/check-hardware.ps1 -Save devices.json
           ./portable/check-windows11.ps1 -Save before.json
           ./portable/sill-cli.exe status
           if ($LASTEXITCODE -ne 0) { throw "CLI status failed" }
@@ -123,6 +124,7 @@ jobs:
       - name: Check that opening the app left settings and backups unchanged
         if: "!cancelled() && steps.baseline.outcome == 'success'"
         run: |
+          ./portable/check-hardware.ps1 -Compare devices.json
           ./portable/check-windows11.ps1 -Compare before.json
           if (Test-Path 'HKCU:\Software\Sill\Backup','HKLM:\Software\Sill\Backup','HKCU:\Software\Sill\Local' | Where-Object { $_ }) {
             throw "Read-only checks created Sill settings or backups"
@@ -153,7 +155,7 @@ jobs:
           cd portable
           sha256sum --check SHA256SUMS.txt
           archive="Sill-${GITHUB_REF_NAME#v}-windows-x64.zip"
-          zip -9 "$archive" sill.exe sill-cli.exe check-windows11.ps1 README.md LICENSE SHA256SUMS.txt
+          zip -9 "$archive" sill.exe sill-cli.exe check-windows11.ps1 check-hardware.ps1 README.md LICENSE SHA256SUMS.txt
           sha256sum "$archive" > "$archive.sha256"
           gh release create "$GITHUB_REF_NAME" "$archive" "$archive.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes \
