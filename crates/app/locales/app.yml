@@ -13,6 +13,13 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  clipboard:
+    title:
+      en: "Clipboard"
+      zh-CN: "剪贴板"
+    summary:
+      en: "Keep a temporary, searchable list of copied text on this PC."
+      zh-CN: "在本机临时保留复制过的文本，支持搜索和固定。"
   studio:
     title:
       en: "Layout library"
@@ -1535,3 +1542,71 @@ control:
   failed:
     en: "Could not open the panel. Try again from Quick actions."
     zh-CN: "无法打开面板，请从快捷操作重试。"
+
+clip:
+  enable:
+    en: "Remember text until exit"
+    zh-CN: "本次运行记住复制的文本"
+  privacy:
+    en: "Off by default. Up to 50 items in memory. Pinned text lasts until you turn this off or quit. Text may include personal information."
+    zh-CN: "默认关闭。内存中最多 50 条。关闭记录或退出时清除所有内容，包括固定项。文本可能含有隐私信息。"
+  plain:
+    en: "Paste plain text with Ctrl+Alt+V"
+    zh-CN: "用 Ctrl+Alt+V 粘贴纯文本"
+  plain_hint:
+    en: "For native Edit and RichEdit fields. In other apps, copy a row as plain text, then press Ctrl+V. This shortcut is optional for this session."
+    zh-CN: "适用于原生 Edit 和 RichEdit 输入框。其他应用可先复制某条纯文本，再按 Ctrl+V。本次运行可单独开启此快捷键。"
+  ignored:
+    en: "Skip these apps"
+    zh-CN: "不记录以下应用"
+  source:
+    en: "Separate app.exe names with commas. Also skips unknown sources, common password managers and Windows privacy markers. Filtering cannot detect all secrets."
+    zh-CN: "以逗号分隔程序名，例如 bank.exe, chat.exe。自动跳过未知来源、常见密码管理器和带隐私标记的内容。无法识别所有敏感信息。"
+  apply:
+    en: "Save exclusions and clear history"
+    zh-CN: "保存排除项并清空记录"
+  ttl:
+    en: "Expire unpinned items after"
+    zh-CN: "普通记录自动过期"
+  find:
+    en: "Search copied text"
+    zh-CN: "搜索复制过的文本"
+  clear:
+    en: "Clear all"
+    zh-CN: "清空全部"
+  clear_note:
+    en: "Clear all items, including pins? The Windows clipboard is unchanged."
+    zh-CN: "清空含固定项在内的全部记录？Windows 剪贴板内容将保留。"
+  pin:
+    en: "Pin"
+    zh-CN: "固定"
+  unpin:
+    en: "Unpin"
+    zh-CN: "取消固定"
+  copy:
+    en: "Copy plain text"
+    zh-CN: "复制纯文本"
+  copied:
+    en: "Copied as plain text. Press Ctrl+V in the destination app."
+    zh-CN: "已复制为纯文本，请在目标应用按 Ctrl+V。"
+  remove:
+    en: "Remove"
+    zh-CN: "删除"
+  empty:
+    en: "Newly copied text will appear here."
+    zh-CN: "新复制的文本将出现在这里。"
+  off:
+    en: "History is off. Nothing is being collected."
+    zh-CN: "历史记录已关闭，未在采集。"
+  error:
+    en: "Paste unavailable. Check the source and the selected editor."
+    zh-CN: "无法粘贴，请检查复制来源和目标编辑器。"
+  blocked:
+    en: "Could not load exclusions. History and direct paste are disabled."
+    zh-CN: "排除项读取失败，已禁用记录与直接粘贴。"
+  badge:
+    en: "Text history on"
+    zh-CN: "正在记录剪贴板"
+  hotkey:
+    en: "Plain paste is on"
+    zh-CN: "纯文本粘贴已开启"

@@ -24,12 +24,13 @@ pub enum Page {
     OpenWarning,
     Profiles,
     Changes,
+    Clipboard,
     About,
 }
 
 impl Page {
     /// Every page, in the sidebar's order.
-    pub const ALL: [Page; 18] = [
+    pub const ALL: [Page; 19] = [
         Page::Home,
         Page::Quick,
         Page::Folders,
@@ -47,6 +48,7 @@ impl Page {
         Page::OpenWarning,
         Page::Profiles,
         Page::Changes,
+        Page::Clipboard,
         Page::About,
     ];
 
@@ -54,6 +56,7 @@ impl Page {
     pub fn id(self) -> &'static str {
         match self {
             Page::Studio => "studio",
+            Page::Clipboard => "clipboard",
             Page::Home => "home",
             Page::Folders => "folders",
             Page::Advanced => "advanced",
@@ -81,6 +84,7 @@ impl Page {
     pub fn icon(self) -> IconName {
         match self {
             Page::Studio => IconName::Monitor,
+            Page::Clipboard => IconName::BookmarkCheck,
             Page::Home => IconName::House,
             Page::Folders => IconName::FolderOpen,
             Page::Advanced => IconName::PanelLeft,

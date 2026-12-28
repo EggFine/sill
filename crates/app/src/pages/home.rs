@@ -102,6 +102,7 @@ fn links() -> Vec<Link> {
 }
 fn matches_query(link: &Link, query: &str) -> bool {
     let extra = match link.key {
+        "clipboard" => "复制 粘贴 纯文本 剪贴板 历史 去重 clipboard plain text paste copy",
         "studio" => "布局库 显示器 多窗口 映射 拖动 还原 layouts monitors arrange",
         "scenes" => "模式 场景 一键 办公 游戏 影音 设备联动 work office game movie profile",
         "quick" => "快捷键 托盘 快捷操作 快速面板 快捷面板 hotkey shortcut tray",

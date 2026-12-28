@@ -14,6 +14,7 @@ use crate::nav::Page;
 use crate::pages::audio::{self, AudioPage};
 use crate::pages::automation::{self, AutomationPage};
 use crate::pages::changes::{self, ChangesPage};
+use crate::pages::clipboard::{self, ClipboardPage};
 use crate::pages::context_menu::{self, ContextMenuPage};
 use crate::pages::control;
 use crate::pages::files::{self, FilesPage};
@@ -38,6 +39,7 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub clipboard: clipboard::Tool,
     pub control: control::Tool,
     pub studio: studio::Tool,
     pub automation: automation::Tool,
@@ -59,6 +61,7 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        clipboard: clipboard::Tool::WINDOWS,
         control: control::Tool::WINDOWS,
         studio: studio::Tool::WINDOWS,
         automation: automation::Tool::WINDOWS,
@@ -80,6 +83,7 @@ impl Tools {
 }
 
 pub struct Shell {
+    clipboard: Entity<ClipboardPage>,
     tools: Tools,
     center: control::Host,
     studio: Entity<StudioPage>,
@@ -158,6 +162,11 @@ impl Shell {
         let studio = cx.new(|_| StudioPage::new(tools.studio));
         if page == Page::Studio {
             studio.update(cx, |v, cx| v.read(window, cx));
+        }
+        let clipboard = cx.new(|_| ClipboardPage::new(tools.clipboard));
+        cx.observe(&clipboard, |_, _, cx| cx.notify()).detach();
+        if page == Page::Clipboard {
+            clipboard.update(cx, |v, cx| v.read(window, cx));
         }
         let audio = cx.new(|_| AudioPage::new(tools.audio));
         if page == Page::Audio {
@@ -241,6 +250,7 @@ impl Shell {
         .detach();
         let view = Self {
             page,
+            clipboard,
             tools,
             center: Default::default(),
             studio,
@@ -360,6 +370,7 @@ impl Shell {
             // this page's snapshot without the window losing focus.
             match page {
                 Page::Studio => self.studio.update(cx, |v, cx| v.read(window, cx)),
+                Page::Clipboard => self.clipboard.update(cx, |v, cx| v.read(window, cx)),
                 Page::Home => self.home.update(cx, |v, cx| v.read(window, cx)),
                 Page::Advanced => self.advanced.update(cx, |v, cx| v.read(window, cx)),
                 Page::Quiet => self.quiet.update(cx, |v, cx| v.read(window, cx)),
@@ -464,6 +475,20 @@ impl Shell {
                     )
                 },
             )
+            .when(
+                self.clipboard.read(cx).active() && self.page != Page::Clipboard,
+                |bar| {
+                    bar.push_right(
+                        Button::new("clip-badge")
+                            .small()
+                            .outline()
+                            .label(app_text!("clip.badge"))
+                            .on_click(
+                                cx.listener(|this, _, w, cx| this.open(Page::Clipboard, w, cx)),
+                            ),
+                    )
+                },
+            )
             .push_right(
                 Button::new("quick-open")
                     .ghost()
@@ -538,6 +563,7 @@ impl Shell {
             );
         let body = match page {
             Page::Studio => self.studio.clone().into_any_element(),
+            Page::Clipboard => self.clipboard.clone().into_any_element(),
             Page::Home => self.home.clone().into_any_element(),
             Page::Advanced => self.advanced.clone().into_any_element(),
             Page::Quiet => self.quiet.clone().into_any_element(),
@@ -739,6 +765,7 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        clipboard: crate::pages::clipboard::Tool::TEST,
         control: crate::pages::control::Tool::TEST,
         studio: crate::pages::studio::Tool::TEST,
         automation: crate::pages::automation::Tool {
@@ -1484,6 +1511,20 @@ mod tests {
         click("scene-back", cx);
         click("scene-delete-0", cx);
         click("confirm-no", cx);
+    }
+    #[gpui_kit::test]
+    async fn clipboard_navigation_does_not_read_or_capture(cx: &mut TestAppContext) {
+        let (window, shell) = open(cx).await;
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_bottom()
+        });
+        step(window, cx, |w, cx| {
+            w.click("neo-settings-nav-clipboard", cx)
+        });
+        step(window, cx, |w, _| {
+            assert_eq!(w.find("clip-enable").checked(), Some(false))
+        });
+        assert!(!cx.update(|cx| shell.read(cx).clipboard.read(cx).active()));
     }
     #[gpui_kit::test]
     async fn control_panel_opens_once_and_returns_to_selected_tool(cx: &mut TestAppContext) {

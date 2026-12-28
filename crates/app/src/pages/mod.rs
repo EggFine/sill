@@ -3,6 +3,7 @@
 pub mod audio;
 pub mod automation;
 pub mod changes;
+pub mod clipboard;
 pub mod context_menu;
 pub mod control;
 pub mod files;
