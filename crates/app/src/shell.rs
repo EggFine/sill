@@ -25,6 +25,7 @@ use crate::pages::profiles::{self, ProfilesPage};
 use crate::pages::quick::{self, QuickPage};
 use crate::pages::scenes::{self, ScenesPage};
 use crate::pages::startup::{self, StartupPage};
+use crate::pages::studio::{self, StudioPage};
 use crate::pages::updates::{self, Updates};
 use crate::{APP_NAME, app_icon, app_text};
 use sill_core::personalization::Group;
@@ -36,6 +37,7 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub studio: studio::Tool,
     pub automation: automation::Tool,
     pub quick: quick::Tool,
     pub scenes: scenes::Tool,
@@ -55,6 +57,7 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        studio: studio::Tool::WINDOWS,
         automation: automation::Tool::WINDOWS,
         quick: quick::Tool::WINDOWS,
         scenes: scenes::Tool::WINDOWS,
@@ -74,6 +77,7 @@ impl Tools {
 }
 
 pub struct Shell {
+    studio: Entity<StudioPage>,
     automation: Entity<AutomationPage>,
     quick: Entity<QuickPage>,
     scenes: Entity<ScenesPage>,
@@ -146,6 +150,10 @@ impl Shell {
         let quiet =
             cx.new(|_| PersonalizationPage::new(choose(&Group::QUIET), tools.personalization));
         cx.observe(&quiet, |_, _, cx| cx.notify()).detach();
+        let studio = cx.new(|_| StudioPage::new(tools.studio));
+        if page == Page::Studio {
+            studio.update(cx, |v, cx| v.read(window, cx));
+        }
         let audio = cx.new(|_| AudioPage::new(tools.audio));
         if page == Page::Audio {
             audio.update(cx, |v, cx| v.read(window, cx));
@@ -187,6 +195,10 @@ impl Shell {
                     this.scenes
                         .update(cx, |v, cx| v.review_scene(name.clone(), w, cx));
                 }
+                automation::Notice::Dock(msg) => this.quick.read(cx).notify(msg),
+                automation::Notice::Layouts(rescue) => {
+                    this.open(if *rescue { Page::Layouts } else { Page::Studio }, w, cx)
+                }
                 automation::Notice::Suggested(name) => this.quick.read(cx).notify_scene(name),
                 automation::Notice::Scenes => this.open(Page::Scenes, w, cx),
             },
@@ -216,6 +228,7 @@ impl Shell {
         .detach();
         let view = Self {
             page,
+            studio,
             updates,
             home,
             personalization,
@@ -289,6 +302,7 @@ impl Shell {
             // A change or restore on another page may have invalidated
             // this page's snapshot without the window losing focus.
             match page {
+                Page::Studio => self.studio.update(cx, |v, cx| v.read(window, cx)),
                 Page::Home => self.home.update(cx, |v, cx| v.read(window, cx)),
                 Page::Advanced => self.advanced.update(cx, |v, cx| v.read(window, cx)),
                 Page::Quiet => self.quiet.update(cx, |v, cx| v.read(window, cx)),
@@ -379,7 +393,7 @@ impl Shell {
                 },
             )
             .when(
-                self.automation.read(cx).suggestion().is_some() && self.page != Page::Automation,
+                self.automation.read(cx).has_alert() && self.page != Page::Automation,
                 |title| {
                     title.push_right(
                         Button::new("view-suggestion")
@@ -466,6 +480,7 @@ impl Shell {
                     .child(page.summary()),
             );
         let body = match page {
+            Page::Studio => self.studio.clone().into_any_element(),
             Page::Home => self.home.clone().into_any_element(),
             Page::Advanced => self.advanced.clone().into_any_element(),
             Page::Quiet => self.quiet.clone().into_any_element(),
@@ -667,6 +682,7 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        studio: crate::pages::studio::Tool::TEST,
         automation: crate::pages::automation::Tool {
             enabled: || Ok(false),
             read: || {
@@ -1216,7 +1232,7 @@ mod tests {
     async fn changes_follow_the_switches_and_restore_only_after_confirmation(
         cx: &mut TestAppContext,
     ) {
-        let (window, _shell) = open(cx).await;
+        let (window, shell) = open(cx).await;
         let click = |id: &'static str, cx: &mut TestAppContext| {
             step(window, cx, |window, cx| window.click(id, cx));
         };
@@ -1224,6 +1240,9 @@ mod tests {
         click("extensions", cx);
         click("hidden", cx);
         assert_eq!(fake(|f| f.edits.len()), 2);
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_bottom()
+        });
         click("neo-settings-nav-changes", cx);
         click("restore-hidden", cx);
         assert_eq!(fake(|f| f.edits.clone()), [Setting::Extensions]);
@@ -1239,6 +1258,9 @@ mod tests {
         });
         step(window, cx, |window, _| {
             assert!(window.try_find("dismiss-report").is_none())
+        });
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_top()
         });
         click("neo-settings-nav-folders", cx);
         step(window, cx, |window, _| {
@@ -1299,7 +1321,7 @@ mod tests {
     }
     #[gpui_kit::test]
     async fn explorer_changes_across_groups_and_restores_a_menu_entry(cx: &mut TestAppContext) {
-        let (window, _shell) = open(cx).await;
+        let (window, shell) = open(cx).await;
         let click =
             |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
         click("neo-settings-nav-advanced", cx);
@@ -1316,6 +1338,9 @@ mod tests {
                 (Personal::SendTo, State::Off)
             ]
         );
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_bottom()
+        });
         click("neo-settings-nav-changes", cx);
         click("restore-send-to", cx);
         assert_eq!(
@@ -1521,7 +1546,7 @@ mod tests {
     #[gpui_kit::test]
     async fn search_choice_can_be_reviewed_and_restored_from_my_changes(cx: &mut TestAppContext) {
         use gpui_kit::{ElementId, SharedString};
-        let (window, _) = open(cx).await;
+        let (window, shell) = open(cx).await;
         let click = |id: &'static str, cx: &mut TestAppContext| {
             step(window, cx, |window, cx| window.click(id, cx));
         };
@@ -1542,6 +1567,9 @@ mod tests {
             fake(|f| f.preferences.clone()),
             [(Personal::Search, State::Label)]
         );
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_bottom()
+        });
         click("neo-settings-nav-changes", cx);
         click("restore-search", cx);
         assert!(fake(|f| f.preferences.is_empty()));

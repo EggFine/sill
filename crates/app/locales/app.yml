@@ -13,6 +13,13 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  studio:
+    title:
+      en: "Layout library"
+      zh-CN: "布局库"
+    summary:
+      en: "Drag windows on the map or match a saved layout to your current displays."
+      zh-CN: "拖动示意图中的窗口，或将保存的布局匹配到当前屏幕。"
   automation:
     title:
       en: "Device suggestions"
@@ -1392,3 +1399,83 @@ automation:
   active:
     en: "Match · %{name}"
     zh-CN: "匹配 · %{name}"
+
+studio:
+  now:
+    en: "Current desktop"
+    zh-CN: "当前桌面"
+  name:
+    en: "Name for saving, renaming or copying"
+    zh-CN: "保存、重命名或复制时使用的名称"
+  save:
+    en: "Save as new"
+    zh-CN: "另存为"
+  rename:
+    en: "Rename"
+    zh-CN: "重命名"
+  copy:
+    en: "Duplicate"
+    zh-CN: "复制"
+  star:
+    en: "Favorite"
+    zh-CN: "收藏"
+  unstar:
+    en: "Unfavorite"
+    zh-CN: "取消收藏"
+  delete:
+    en: "Delete layout"
+    zh-CN: "删除布局"
+  edit:
+    en: "Preview"
+    zh-CN: "预览"
+  select:
+    en: "Select a window below to bring it forward. Drag to move it. Use the display buttons to change screens."
+    zh-CN: "点击下方窗口编号置于最前，拖动调整位置，点击显示器按钮可跨屏移动。"
+  apply:
+    en: "Move %{count} windows"
+    zh-CN: "移动 %{count} 个窗口"
+  confirm:
+    en: "Move only the selected, matched windows to the positions shown? You can undo in Window layouts."
+    zh-CN: "按预览移动已勾选并匹配的窗口？可在「窗口布局」中撤销。"
+  none:
+    en: "No eligible windows. Open a regular window, then refresh."
+    zh-CN: "没有可调整的窗口。请打开普通窗口后刷新。"
+  missing:
+    en: "Skipped · No available matching window"
+    zh-CN: "跳过 · 没有可匹配的窗口"
+  ambiguous:
+    en: "Choose a matching window"
+    zh-CN: "请选择对应的窗口"
+  device:
+    en: "Skipped · Choose a replacement display"
+    zh-CN: "跳过 · 请指定替代显示器"
+  reset:
+    en: "Release match"
+    zh-CN: "取消匹配"
+  done:
+    en: "Saved or applied. Refresh to see later changes."
+    zh-CN: "操作已完成，若桌面有变化请刷新。"
+  reconnect:
+    en: "Displays reconnected. Review a saved layout."
+    zh-CN: "已重新连接显示器，可预览已保存的布局。"
+  detached:
+    en: "Display disconnected. Check for off-screen windows."
+    zh-CN: "显示器已断开，可检查离屏窗口。"
+  change:
+    en: "Display configuration changed. Review your layout."
+    zh-CN: "屏幕组合已变化，可预览布局。"
+  go:
+    en: "Review windows"
+    zh-CN: "查看窗口"
+  help:
+    en: "Choose a display or match a window before applying. Unmatched rows stay in place."
+    zh-CN: "可先指定显示器或匹配窗口，未匹配的项目会跳过。"
+  move:
+    en: "Use selected position"
+    zh-CN: "采用选中位置"
+  saved:
+    en: "Saved layouts"
+    zh-CN: "已保存的布局"
+  namehint:
+    en: "Enter a new name in the field above."
+    zh-CN: "在上方输入新名称。"

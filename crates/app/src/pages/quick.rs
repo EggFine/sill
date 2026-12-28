@@ -164,6 +164,11 @@ impl QuickPage {
         }
         Ok(())
     }
+    pub fn notify(&self, msg: &str) {
+        if let Some(t) = self.tray.as_ref().filter(|t| t.is_ready()) {
+            t.notify("Sill", msg);
+        }
+    }
     pub fn notify_scene(&self, name: &str) {
         if let Some(tray) = self.tray.as_ref().filter(|t| t.is_ready()) {
             tray.notify(

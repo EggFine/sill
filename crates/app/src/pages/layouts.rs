@@ -38,6 +38,7 @@ pub(super) fn display_label(id: &str) -> SharedString {
 pub struct LayoutsPage {
     tool: Tool,
     data: Panel,
+    review: Option<Change>,
     excluded: Vec<usize>,
     busy: bool,
     error: Option<SharedString>,
@@ -48,6 +49,7 @@ impl LayoutsPage {
         Self {
             tool,
             data: Panel::default(),
+            review: None,
             excluded: vec![],
             busy: false,
             error: None,
@@ -64,6 +66,7 @@ impl LayoutsPage {
         let tool = self.tool;
         let data = self.data.clone();
         let excluded = self.excluded.clone();
+        self.review = None;
         self.busy = true;
         self.error = None;
         self.task = Some(in_background(
@@ -111,6 +114,13 @@ impl LayoutsPage {
             .label(label)
             .disabled(disabled || self.busy)
             .on_click(cx.listener(move |this, _, w, cx| {
+                if this.review.is_none()
+                    && this.data.selected(change, &this.excluded).moves.len() > 6
+                {
+                    this.review = Some(change);
+                    cx.notify();
+                    return;
+                }
                 let (title, detail, button) = if let Change::Save(i) = change {
                     (
                         app_text!("layouts.replace", slot = i + 1),
@@ -218,6 +228,33 @@ impl Render for LayoutsPage {
         if let Some(e) = &self.error {
             body = body.child(
                 inset(cx).child(SettingRow::new(app_text!("layouts.error")).note(e.clone())),
+            );
+        }
+        if let Some(action) = self.review {
+            let plan = self.data.selected(action, &self.excluded);
+            let mut list = v_flex().gap_2().child(
+                div()
+                    .font_semibold()
+                    .child(app_text!("layouts.check", count = plan.moves.len())),
+            );
+            for m in plan.moves {
+                list = list.child(div().text_sm().child(format!(
+                    "{} → ({}, {}) {} × {}",
+                    m.before.title, m.after.x, m.after.y, m.after.w, m.after.h
+                )));
+            }
+            return list.child(
+                h_flex()
+                    .gap_2()
+                    .child(
+                        Button::new("review-back")
+                            .label(app_text!("common.actions.cancel"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.review = None;
+                                cx.notify();
+                            })),
+                    )
+                    .child(self.button("review-go".into(), app_text!("layouts.move"), action, cx)),
             );
         }
         let desktop = &self.data.desktop;

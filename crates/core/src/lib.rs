@@ -26,6 +26,7 @@ pub mod quick;
 pub mod scenes;
 pub mod special;
 pub mod startup;
+pub mod studio;
 mod sys;
 pub mod updates;
 

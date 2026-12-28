@@ -195,6 +195,60 @@ pub fn save(shown: &Panel, action: Action) -> Result<()> {
     local::put(KEY, &next)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DockEvent {
+    Removed,
+    Added,
+    Swapped,
+}
+#[derive(Default)]
+pub struct DockWatcher {
+    previous: Option<Vec<String>>,
+    stable: Option<Vec<String>>,
+}
+impl DockWatcher {
+    pub fn next_event(&mut self, devices: &Devices) -> Option<DockEvent> {
+        let keys = devices.signature(Source::Screens).and_then(|s| s.screens);
+        if keys != self.previous {
+            self.previous = keys;
+            return None;
+        }
+        let keys = keys?;
+        if self.stable.as_ref() == Some(&keys) {
+            return None;
+        }
+        let count = keys.len();
+        let old = self.stable.replace(keys)?;
+        Some(match count.cmp(&old.len()) {
+            std::cmp::Ordering::Less => DockEvent::Removed,
+            std::cmp::Ordering::Greater => DockEvent::Added,
+            _ => DockEvent::Swapped,
+        })
+    }
+}
+#[cfg(test)]
+#[test]
+fn dock_notices_ignore_transient_failures_and_initial_connections() {
+    let mut w = DockWatcher::default();
+    let mut d = Devices {
+        outputs: None,
+        screens: Some(vec![("main".into(), "1".into())]),
+    };
+    for _ in 0..3 {
+        assert_eq!(w.next_event(&d), None);
+    }
+    d.screens
+        .as_mut()
+        .unwrap()
+        .push(("dock".into(), "2".into()));
+    assert_eq!(w.next_event(&d), None);
+    assert_eq!(w.next_event(&Devices::default()), None);
+    assert_eq!(w.next_event(&d), None);
+    assert_eq!(w.next_event(&d), Some(DockEvent::Added));
+    d.screens.as_mut().unwrap().pop();
+    assert_eq!(w.next_event(&d), None);
+    assert_eq!(w.next_event(&d), Some(DockEvent::Removed));
+}
 /// Do not flash suggestions when a dock is still enumerating endpoints.
 /// Dismissal lasts until a different result has also been stable twice.
 #[derive(Default)]

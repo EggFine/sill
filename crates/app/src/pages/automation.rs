@@ -20,7 +20,16 @@ impl Tool {
         save: automation::save,
     };
 }
+fn dock_label(event: automation::DockEvent) -> SharedString {
+    match event {
+        automation::DockEvent::Removed => app_text!("studio.detached"),
+        automation::DockEvent::Added => app_text!("studio.reconnect"),
+        automation::DockEvent::Swapped => app_text!("studio.change"),
+    }
+}
 pub enum Notice {
+    Dock(SharedString),
+    Layouts(bool),
     Suggested(String),
     Review(String),
     Scenes,
@@ -28,6 +37,8 @@ pub enum Notice {
 pub struct AutomationPage {
     tool: Tool,
     data: Panel,
+    dock: automation::DockWatcher,
+    changed: Option<automation::DockEvent>,
     watcher: Watcher,
     busy: bool,
     requested: bool,
@@ -67,6 +78,8 @@ impl AutomationPage {
         Self {
             tool,
             data: Panel::default(),
+            dock: Default::default(),
+            changed: None,
             watcher: Watcher::default(),
             busy: false,
             requested: false,
@@ -75,6 +88,9 @@ impl AutomationPage {
             timer: None,
             dismissed: None,
         }
+    }
+    pub fn has_alert(&self) -> bool {
+        self.changed.is_some() || self.suggestion().is_some()
     }
     pub fn suggestion(&self) -> Option<&str> {
         self.watcher.suggestion()
@@ -137,6 +153,13 @@ impl AutomationPage {
                         if edit || !data.enabled() || this.data.rules() != data.rules() {
                             this.watcher = Watcher::default();
                             this.dismissed = None;
+                        }
+                        if !data.enabled() {
+                            this.dock = Default::default();
+                            this.changed = None;
+                        } else if let Some(event) = this.dock.next_event(&data.devices) {
+                            this.changed = Some(event);
+                            cx.emit(Notice::Dock(dock_label(event)));
                         }
                         this.data = data;
                         if this.data.enabled()
@@ -241,6 +264,23 @@ impl Render for AutomationPage {
                     ),
             ),
         );
+        if let Some(event) = self.changed {
+            body = body.child(
+                inset(cx).child(
+                    SettingRow::new(dock_label(event)).wide(true).control(
+                        Button::new("review-dock")
+                            .small()
+                            .outline()
+                            .label(app_text!("studio.go"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.changed = None;
+                                cx.emit(Notice::Layouts(event == automation::DockEvent::Removed));
+                                cx.notify();
+                            })),
+                    ),
+                ),
+            );
+        }
         if let Some(e) = &self.error {
             body = body.child(
                 inset(cx).child(SettingRow::new(app_text!("automation.error")).note(e.clone())),

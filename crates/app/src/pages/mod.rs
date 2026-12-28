@@ -14,6 +14,7 @@ pub mod profiles;
 pub mod quick;
 pub mod scenes;
 pub mod startup;
+pub mod studio;
 pub mod updates;
 
 use gpui_kit::{AppContext as _, Context, Task, Window};
