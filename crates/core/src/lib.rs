@@ -16,6 +16,7 @@ pub mod open_warning;
 pub mod personalization;
 pub mod profiles;
 pub mod special;
+pub mod startup;
 mod sys;
 
 use std::process::ExitCode;

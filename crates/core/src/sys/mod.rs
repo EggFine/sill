@@ -3,6 +3,7 @@
 pub mod feature;
 pub mod preferences;
 pub mod process;
+pub mod program;
 pub mod registry;
 pub mod shell;
 

@@ -3,17 +3,17 @@
 
 use anyhow::{Context as _, Result, ensure};
 use windows::Win32::Foundation::{
-    ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_PATH_NOT_FOUND, WIN32_ERROR,
+    ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_PATH_NOT_FOUND, WIN32_ERROR,
 };
 use windows::Win32::Security::{SE_BACKUP_NAME, SE_RESTORE_NAME};
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, HKEY_USERS, KEY_QUERY_VALUE, KEY_READ,
-    KEY_SET_VALUE, REG_DWORD, REG_OPEN_CREATE_OPTIONS, REG_OPTION_BACKUP_RESTORE,
-    REG_OPTION_NON_VOLATILE, REG_SAM_FLAGS, REG_SZ, REG_VALUE_TYPE, RegCloseKey, RegCreateKeyExW,
-    RegDeleteKeyW, RegDeleteValueW, RegOpenKeyExW, RegQueryInfoKeyW, RegQueryValueExW,
-    RegSetValueExW,
+    KEY_SET_VALUE, REG_BINARY, REG_DWORD, REG_EXPAND_SZ, REG_OPEN_CREATE_OPTIONS,
+    REG_OPTION_BACKUP_RESTORE, REG_OPTION_NON_VOLATILE, REG_SAM_FLAGS, REG_SZ, REG_VALUE_TYPE,
+    RegCloseKey, RegCreateKeyExW, RegDeleteKeyW, RegDeleteValueW, RegEnumValueW, RegOpenKeyExW,
+    RegQueryInfoKeyW, RegQueryValueExW, RegSetValueExW,
 };
-use windows::core::{HSTRING, PCWSTR};
+use windows::core::{HSTRING, PCWSTR, PWSTR};
 
 use super::process::with_privileges;
 
@@ -44,6 +44,26 @@ pub struct Value {
 }
 
 impl Value {
+    pub fn binary(bytes: &[u8]) -> Self {
+        Self {
+            kind: REG_BINARY,
+            data: bytes.to_vec(),
+        }
+    }
+    pub fn as_binary(&self) -> Option<&[u8]> {
+        (self.kind == REG_BINARY).then_some(self.data.as_slice())
+    }
+    /// Preserve the type when checking the identity of a startup command.
+    pub fn command(&self) -> Option<(String, bool)> {
+        if !matches!(self.kind, REG_SZ | REG_EXPAND_SZ) {
+            return None;
+        }
+        let text = self.to_text();
+        if text.is_empty() || Self::text(&text).data != self.data {
+            return None;
+        }
+        Some((text, self.kind == REG_EXPAND_SZ))
+    }
     pub fn dword(number: u32) -> Self {
         Self {
             kind: REG_DWORD,
@@ -131,6 +151,37 @@ fn create(
     .ok()
     .with_context(|| format!(r"open {hive:?}\{path} to write"))?;
     Ok(Key(key))
+}
+
+pub fn names(hive: Hive, path: &str) -> Result<Vec<String>> {
+    let Some(key) = open(hive, path, KEY_QUERY_VALUE)? else {
+        return Ok(Vec::new());
+    };
+    let mut result = Vec::new();
+    // 16,383 UTF-16 units plus a terminating NUL.
+    let mut name = vec![0u16; 16384];
+    for index in 0..=4096 {
+        let mut len = name.len() as u32;
+        // SAFETY: the buffer has len writable units. This call requests no data.
+        let code = unsafe {
+            RegEnumValueW(
+                key.0,
+                index,
+                Some(PWSTR(name.as_mut_ptr())),
+                &mut len,
+                None,
+                None,
+                None,
+                None,
+            )
+        };
+        if code == ERROR_NO_MORE_ITEMS {
+            return Ok(result);
+        }
+        code.ok()?;
+        result.push(String::from_utf16(&name[..len as usize])?);
+    }
+    anyhow::bail!("unexpected number of registry entries")
 }
 
 pub fn key_exists(hive: Hive, path: &str) -> Result<bool> {

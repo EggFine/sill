@@ -26,6 +26,8 @@ Commands:
   quiet <name> on|off            Set an available per-user preference
   quiet preset [--confirm]       Preview or apply available suggestions and tips
   quiet web-suggestions off|restore --confirm   Separate administrator step
+  startup [list]                 Show sign-in entries without command arguments
+  startup enable|disable|restore ID --confirm   Change one current-user entry
   profiles list                  List local profiles
   profiles save NAME [id ...]    Save available settings or the selected ones
   profiles show NAME             Compare with this PC
@@ -54,6 +56,13 @@ fn main() -> ExitCode {
 
 fn run(args: &[&str]) -> ExitCode {
     let done = match args {
+        ["startup"] | ["startup", "list"] => startup(None).map(|_| Outcome::Set),
+        [
+            "startup",
+            action @ ("enable" | "disable" | "restore"),
+            id,
+            "--confirm",
+        ] => startup(Some((action, id))).map(|_| Outcome::Set),
         ["profiles", rest @ ..] => return profiles::run(rest),
         ["status"] => status().map(|_| Outcome::Set),
         ["personalize"] => preferences(&Personal::ALL).map(|_| Outcome::Set),
@@ -214,6 +223,51 @@ fn preference(name: &str, choice: &str) -> Option<(Personal, State)> {
     find_preference(&Personal::ALL, name, choice)
 }
 
+fn startup(edit: Option<(&str, &str)>) -> Result<()> {
+    use sill_core::startup::{self, Action};
+    let list = startup::list();
+    if let Some((action, id)) = edit {
+        let mut items = list.items.iter().filter(|i| i.id == id);
+        let item = items
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("unknown startup ID, list again"))?;
+        ensure!(items.next().is_none(), "ambiguous ID");
+        let action = match action {
+            "enable" => Action::Enable,
+            "disable" => Action::Disable,
+            "restore" => Action::Restore,
+            _ => anyhow::bail!("unknown startup operation"),
+        };
+        startup::change(item, action)?;
+        println!("{}  {} (next sign-in)", item.id, action.id());
+        return Ok(());
+    }
+    for item in list.items {
+        let state = match item.enabled {
+            Some(true) => "enabled",
+            Some(false) => "disabled",
+            None => "unknown",
+        };
+        println!(
+            "{}  {}  {}  {:?}{}  {}  {}  {}  {}  {}",
+            item.id,
+            item.source.id(),
+            state,
+            item.access,
+            if item.missing { " (missing)" } else { "" },
+            item.action().map_or("read-only", Action::id),
+            item.name.escape_debug(),
+            item.path.as_deref().unwrap_or("-"),
+            item.company.as_deref().unwrap_or("-"),
+            item.description.as_deref().unwrap_or("-")
+        );
+    }
+    for e in &list.errors {
+        eprintln!("{e}");
+    }
+    ensure!(list.errors.is_empty(), "startup list incomplete");
+    Ok(())
+}
 fn quiet(apply: bool) -> Result<()> {
     let mut available = Vec::new();
     for setting in Personal::QUIET {
@@ -400,6 +454,8 @@ mod tests {
             &["open-warning", "quiet"],
             &["quiet", "web-suggestions", "off"],
             &["quiet", "alignment", "left"],
+            &["startup", "disable", "id"],
+            &["startup", "remove", "id", "--confirm"],
             &["folders", "bad", "on"],
             &["folders", "hidden", "bad"],
         ] {

@@ -13,6 +13,13 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  startup:
+    title:
+      en: "Startup apps"
+      zh-CN: "启动项管理"
+    summary:
+      en: "Manage sign-in for your account. Disabling an entry leaves its command and files intact."
+      zh-CN: "管理登录后自动运行的程序。禁用只改变启动状态，保留原命令和文件。"
   quiet:
     title:
       en: "Fewer distractions"
@@ -46,8 +53,8 @@ page:
       en: "My changes"
       zh-CN: "我的修改"
     summary:
-      en: "Review changes made by Sill and restore the settings you had before."
-      zh-CN: "查看 Sill 修改过的设置，还原到修改前的状态。"
+      en: "Restore settings here. Restore sign-in entries on the Startup apps page."
+      zh-CN: "在此还原 Sill 修改过的设置。启动项请在「启动项管理」中单独还原。"
   context_menu:
     title:
       en: "Context menu"
@@ -626,3 +633,74 @@ special:
   confirm_apply:
     en: "Continue"
     zh-CN: "继续"
+
+startup:
+  all:
+    en: "All"
+    zh-CN: "全部"
+  enabled:
+    en: "Enabled"
+    zh-CN: "已启用"
+  disabled:
+    en: "Disabled"
+    zh-CN: "已禁用"
+  unknown:
+    en: "Unknown"
+    zh-CN: "状态未知"
+  missing:
+    en: "Missing file"
+    zh-CN: "文件缺失"
+  saved:
+    en: "Changed by Sill"
+    zh-CN: "我的修改"
+  settings:
+    en: "Windows settings"
+    zh-CN: "系统启动设置"
+  about:
+    en: "Company names come from file details and are unverified. For packaged apps and other entries, check Windows settings."
+    zh-CN: "公司名来自文件信息，未经签名验证。商店应用等其他项目请查看系统启动设置。"
+  summary:
+    en: "%{total} entries · %{enabled} enabled · %{missing} missing files"
+    zh-CN: "共 %{total} 项，已启用 %{enabled} 项，文件缺失 %{missing} 项"
+  enable:
+    en: "Enable"
+    zh-CN: "启用"
+  disable:
+    en: "Disable"
+    zh-CN: "禁用"
+  restore:
+    en: "Restore"
+    zh-CN: "还原"
+  confirm:
+    en: "%{action} “%{name}”?"
+    zh-CN: "%{action}「%{name}」？"
+  detail:
+    en: "This affects the next sign-in. Running programs stay open. Restore your original setting on this page."
+    zh-CN: "下次登录时生效，正在运行的程序不会被关闭。可在本页还原。"
+  done:
+    en: "Startup setting saved for the next sign-in."
+    zh-CN: "已保存启动状态，下次登录时生效。"
+  run:
+    en: "My Run key"
+    zh-CN: "当前用户注册表"
+  folder:
+    en: "My Startup folder"
+    zh-CN: "当前用户启动文件夹"
+  machine:
+    en: "All users"
+    zh-CN: "所有用户"
+  machine32:
+    en: "All users (32-bit)"
+    zh-CN: "所有用户（32 位）"
+  common:
+    en: "Shared Startup folder"
+    zh-CN: "公共启动文件夹"
+  read_only:
+    en: "Read only"
+    zh-CN: "只读"
+  unsupported:
+    en: "Cannot verify this entry"
+    zh-CN: "无法确认此项，已设为只读"
+  empty:
+    en: "No entries in this view."
+    zh-CN: "此筛选条件下没有启动项。"
