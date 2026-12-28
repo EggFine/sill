@@ -151,7 +151,11 @@ impl AutomationPage {
                         this.watcher = Watcher::default();
                     }
                 }
-                this.schedule(w, cx);
+                if this.requested {
+                    this.read(w, cx);
+                } else {
+                    this.schedule(w, cx);
+                }
             },
         ));
     }

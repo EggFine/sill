@@ -6,7 +6,7 @@
 
 正式版可从 [GitHub Releases](https://github.com/EggFine/sill/releases) 下载。试用预览版时，在 [Windows 构建记录](https://github.com/EggFine/sill/actions/workflows/windows.yml) 中选取通过检查的版本，登录 GitHub 后下载 **Sill-windows-x64**。解压后运行 `sill.exe` 打开桌面程序。命令行工具为 `sill-cli.exe`。压缩包附带两个程序的 SHA-256 校验值、说明和许可证。
 
-Sill 1.5 面向 Windows 11 x64。首次使用时建议从首页的只读检查开始。程序平时以普通用户权限运行，设置需要管理员授权时才会单独询问。删除程序不会自动还原系统设置，请先在「我的修改」中还原需要撤销的项目。
+Sill 1.5.1 面向 Windows 11 x64。首次使用时建议从首页的只读检查开始。程序平时以普通用户权限运行，设置需要管理员授权时才会单独询问。删除程序不会自动还原系统设置，请先在「我的修改」中还原需要撤销的项目。
 
 | 页面 | 功能 |
 | --- | --- |

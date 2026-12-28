@@ -53,23 +53,16 @@ pub struct ChangesPage {
     restoring: bool,
     report: Report,
     task: Option<Task<()>>,
-    _activation: Subscription,
 }
 
 impl ChangesPage {
-    pub fn new(tool: Tool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let activation = cx.observe_window_activation(window, |this, window, cx| {
-            if window.is_window_active() {
-                this.read(window, cx);
-            }
-        });
+    pub fn new(tool: Tool) -> Self {
         Self {
             tool,
             status: None,
             restoring: false,
             report: Vec::new(),
             task: None,
-            _activation: activation,
         }
     }
 

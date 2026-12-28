@@ -40,27 +40,17 @@ pub struct OpenWarningPage {
     failure: Option<Failure>,
     /// What runs in the background; a new one drops the one before.
     task: Option<Task<()>>,
-    _activation: Subscription,
 }
 
 impl OpenWarningPage {
-    pub fn new(tool: Tool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        // Something else may have changed it while the user was away.
-        let activation = cx.observe_window_activation(window, |this, window, cx| {
-            if window.is_window_active() && this.setting.is_none() {
-                this.read(window, cx);
-            }
-        });
-        let mut page = Self {
+    pub fn new(tool: Tool) -> Self {
+        Self {
             tool,
             status: None,
             setting: None,
             failure: None,
             task: None,
-            _activation: activation,
-        };
-        page.read(window, cx);
-        page
+        }
     }
 
     pub fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -110,6 +110,7 @@ impl QuickPage {
         }
         let read = self.tool.read;
         self.loading = Some(in_background(w, cx, read, |this, result, w, cx| {
+            this.loading = None;
             let prefs = result.unwrap_or_else(|e| {
                 this.error = Some(format!("{e:#}").into());
                 Preferences::default()

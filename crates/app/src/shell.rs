@@ -136,18 +136,15 @@ impl Shell {
                 groups[0]
             }
         };
-        let advanced = cx.new(|cx| {
-            PersonalizationPage::new(choose(&Group::EXPLORER), tools.personalization, window, cx)
-        });
+        let advanced =
+            cx.new(|_| PersonalizationPage::new(choose(&Group::EXPLORER), tools.personalization));
         cx.observe(&advanced, |_, _, cx| cx.notify()).detach();
-        let personalization = cx.new(|cx| {
-            PersonalizationPage::new(choose(&Group::ALL), tools.personalization, window, cx)
-        });
+        let personalization =
+            cx.new(|_| PersonalizationPage::new(choose(&Group::ALL), tools.personalization));
         cx.observe(&personalization, |_, _, cx| cx.notify())
             .detach();
-        let quiet = cx.new(|cx| {
-            PersonalizationPage::new(choose(&Group::QUIET), tools.personalization, window, cx)
-        });
+        let quiet =
+            cx.new(|_| PersonalizationPage::new(choose(&Group::QUIET), tools.personalization));
         cx.observe(&quiet, |_, _, cx| cx.notify()).detach();
         let audio = cx.new(|_| AudioPage::new(tools.audio));
         if page == Page::Audio {
@@ -204,13 +201,20 @@ impl Shell {
         if page == Page::Profiles {
             profiles.update(cx, |v, cx| v.read(window, cx));
         }
-        let changes = cx.new(|cx| ChangesPage::new(tools.changes, window, cx));
+        let changes = cx.new(|_| ChangesPage::new(tools.changes));
         if page == Page::Changes {
             changes.update(cx, |view, cx| view.read(window, cx));
         }
         let nav_scroll = SmoothScroll::new();
         reveal_nav(page, &nav_scroll);
-        Self {
+        // A focus change should never start six unrelated registry scans.
+        cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.refresh_settings(window, cx);
+            }
+        })
+        .detach();
+        let view = Self {
             page,
             updates,
             home,
@@ -225,14 +229,31 @@ impl Shell {
             quick,
             automation,
             startup,
-            folders: cx.new(|cx| FoldersPage::new(tools.folders, window, cx)),
+            folders: cx.new(|_| FoldersPage::new(tools.folders)),
             changes,
-            context_menu: cx.new(|cx| ContextMenuPage::new(tools.context_menu, window, cx)),
-            open_warning: cx.new(|cx| OpenWarningPage::new(tools.open_warning, window, cx)),
+            context_menu: cx.new(|_| ContextMenuPage::new(tools.context_menu)),
+            open_warning: cx.new(|_| OpenWarningPage::new(tools.open_warning)),
             nav_scroll,
             page_scroll: SmoothScroll::new(),
             reveal: ThemeReveal::new(),
             focus,
+        };
+        if page != Page::Changes {
+            view.refresh_settings(window, cx);
+        }
+        view
+    }
+
+    fn refresh_settings(&self, w: &mut Window, cx: &mut Context<Self>) {
+        match self.page {
+            Page::Changes => self.changes.update(cx, |v, cx| v.read(w, cx)),
+            Page::Folders => self.folders.update(cx, |v, cx| v.read(w, cx)),
+            Page::OpenWarning => self.open_warning.update(cx, |v, cx| v.read(w, cx)),
+            Page::ContextMenu => self.context_menu.update(cx, |v, cx| v.read(w, cx)),
+            Page::Quiet => self.quiet.update(cx, |v, cx| v.read(w, cx)),
+            Page::Personalization => self.personalization.update(cx, |v, cx| v.read(w, cx)),
+            Page::Advanced => self.advanced.update(cx, |v, cx| v.read(w, cx)),
+            _ => {}
         }
     }
 
@@ -592,6 +613,7 @@ mod tests {
 
     /// A Windows of the tests' own: nothing here reaches the real one.
     struct Fake {
+        folder_reads: usize,
         device_reads: usize,
         update_checks: usize,
         binds: usize,
@@ -614,7 +636,7 @@ mod tests {
     thread_local! {
         // Background work runs on the test's own thread.
         static FAKE: RefCell<Fake> = const {
-            RefCell::new(Fake { device_reads:0,binds:0,fail_bind:false,auto:false,update_checks:0,copied:String::new(),layout_saved:false,volume:50,startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
+            RefCell::new(Fake { folder_reads:0,device_reads:0,binds:0,fail_bind:false,auto:false,update_checks:0,copied:String::new(),layout_saved:false,volume:50,startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
         };
     }
 
@@ -896,7 +918,12 @@ mod tests {
             },
         },
         folders: folders::Tool {
-            read: |s| Ok(Some(fake(|f| f.edits.contains(&s)))),
+            read: |s| {
+                Ok(Some(fake(|f| {
+                    f.folder_reads += 1;
+                    f.edits.contains(&s)
+                })))
+            },
             set: |s, on| {
                 fake(|f| {
                     f.edits.retain(|item| *item != s);
@@ -1374,6 +1401,13 @@ mod tests {
         click("scene-back", cx);
         click("scene-delete-0", cx);
         click("confirm-no", cx);
+    }
+    #[gpui_kit::test]
+    async fn unrelated_page_does_not_query_folder_settings(cx: &mut TestAppContext) {
+        let (window, _) = open(cx).await;
+        assert_eq!(fake(|f| f.folder_reads), 0);
+        step(window, cx, |w, cx| w.click("neo-settings-nav-folders", cx));
+        assert_eq!(fake(|f| f.folder_reads), 4);
     }
     #[gpui_kit::test]
     async fn saving_a_layout_requires_confirmation(cx: &mut TestAppContext) {
