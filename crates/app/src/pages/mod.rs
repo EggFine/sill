@@ -1,5 +1,6 @@
 //! What each page shows under its title.
 
+pub mod audio;
 pub mod changes;
 pub mod context_menu;
 pub mod folders;

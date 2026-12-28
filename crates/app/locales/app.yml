@@ -13,6 +13,13 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  audio:
+    title:
+      en: "Audio"
+      zh-CN: "声音管理"
+    summary:
+      en: "Switch playback devices and adjust the current mix. Your communications device stays separate."
+      zh-CN: "快速切换默认播放设备，调整各应用的音量。不会主动更改通信设备。"
   home:
     title:
       en: "Home"
@@ -894,3 +901,44 @@ home:
   confirm_clear:
     en: "Clear local history? Your backups will stay intact."
     zh-CN: "清空本机修改记录？原始备份仍会保留。"
+
+audio:
+  settings:
+    en: "Windows sound settings"
+    zh-CN: "系统声音设置"
+  error:
+    en: "Couldn’t complete the audio operation"
+    zh-CN: "声音操作未完成"
+  empty:
+    en: "No active playback device"
+    zh-CN: "没有可用的播放设备"
+  connect:
+    en: "Connect headphones or speakers and refresh. If Windows Audio is unavailable, check sound settings."
+    zh-CN: "接入耳机或扬声器后刷新。若 Windows 音频服务不可用，请检查系统声音设置。"
+  current:
+    en: "Default playback device"
+    zh-CN: "默认播放设备"
+  unavailable:
+    en: "Output changed or unavailable. Refresh to check."
+    zh-CN: "设备不可用或已在其他地方切换，请刷新核对。"
+  media:
+    en: "Current media output"
+    zh-CN: "当前媒体输出"
+  switch:
+    en: "Use this device"
+    zh-CN: "切换到此设备"
+  undo:
+    en: "Restore original playback devices"
+    zh-CN: "还原原播放设备"
+  levels:
+    en: "Volume mixer"
+    zh-CN: "音量混合器"
+  note:
+    en: "Shows sessions on the current media output. Adjustments take effect immediately. Restore before closing an app or changing devices."
+    zh-CN: "仅显示当前媒体设备的音频会话。调整立即生效，可在关闭应用或切换设备前还原。"
+  silent:
+    en: "Start playing audio, then refresh."
+    zh-CN: "请播放声音后刷新。"
+  master:
+    en: "Master volume"
+    zh-CN: "主音量"

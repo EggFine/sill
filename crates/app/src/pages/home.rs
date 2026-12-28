@@ -102,6 +102,7 @@ fn links() -> Vec<Link> {
 }
 fn matches_query(link: &Link, query: &str) -> bool {
     let extra = match link.key {
+        "audio" => "声音 音量 扬声器 耳机 音频 输出 sound speaker headphones volume mixer",
         "quiet" => "广告 骚扰 减少打扰 弹窗 tips ads suggestions",
         "startup" => "自启 开机 启动项 启动慢 onedrive edge login",
         "extensions" => "文件后缀 扩展名 file extension",

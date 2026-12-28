@@ -32,6 +32,9 @@ Commands:
   explorer                       Show navigation, views and classic menu options
   explorer <name> <choice>       Change a supported Explorer preference
   explorer duplicate-drives|downloads-grouping off|restore --confirm
+  audio                          List active playback endpoints and mixer IDs
+  audio output ID --confirm      Set playback output (or restore-output --confirm)
+  audio volume ID 0..100|restore --confirm
   startup [list]                 Show sign-in entries without command arguments
   startup enable|disable|restore ID --confirm   Change one current-user entry
   profiles list                  List local profiles
@@ -70,6 +73,12 @@ fn run(args: &[&str]) -> ExitCode {
             "--confirm",
         ] => startup(Some((action, id))).map(|_| Outcome::Set),
         ["profiles", rest @ ..] => return profiles::run(rest),
+        ["audio"] | ["audio", "list"] => audio(&[]).map(|_| Outcome::Set),
+        ["audio", items @ .., "--confirm"]
+            if matches!(items, ["output", _] | ["restore-output"] | ["volume", _, _]) =>
+        {
+            audio(items).map(|_| Outcome::Set)
+        }
         ["home"] => dashboard().map(|_| Outcome::Set),
         ["home", "pin", name] => {
             sill_core::home::save(sill_core::home::Command::Pin(Some(name.to_string())))
@@ -399,6 +408,64 @@ fn preferences(settings: &[Personal]) -> Result<()> {
     Ok(())
 }
 
+fn audio(args: &[&str]) -> Result<()> {
+    use sill_core::audio::{self, Action};
+    let p = audio::scan()?;
+    let id = |d: &audio::Output| audio::key(&d.id, None);
+    let action = match args {
+        ["output", wanted] => Action::Output(
+            p.state
+                .outputs
+                .iter()
+                .position(|d| id(d) == *wanted)
+                .ok_or_else(|| anyhow::anyhow!("unknown output ID"))?,
+        ),
+        ["restore-output"] => Action::RestoreOutput,
+        ["volume", wanted, value] => {
+            let i = p
+                .state
+                .channels
+                .iter()
+                .position(|c| c.key == *wanted)
+                .ok_or_else(|| anyhow::anyhow!("unknown volume ID"))?;
+            if *value == "restore" {
+                Action::RestoreLevel(i)
+            } else {
+                Action::Level(i, value.parse()?)
+            }
+        }
+        _ => {
+            for d in &p.state.outputs {
+                let active = p.state.defaults.as_ref().is_some_and(|v| v.media == d.id);
+                println!(
+                    "output  {}  {}{}",
+                    id(d),
+                    d.name.escape_debug(),
+                    if active { " (media)" } else { "" }
+                );
+            }
+            for c in &p.state.channels {
+                let label = if c.name.is_empty() {
+                    "Master"
+                } else {
+                    c.name.as_str()
+                };
+                println!(
+                    "volume  {}  {}%  {}",
+                    c.key,
+                    c.percent(),
+                    label.escape_debug()
+                );
+            }
+            if p.state.outputs.is_empty() {
+                println!("No active audio output.");
+            }
+            return Ok(());
+        }
+    };
+    audio::apply(&p, action)
+}
+
 fn dashboard() -> Result<()> {
     let d = sill_core::home::scan();
     println!("{}", d.build);
@@ -519,6 +586,8 @@ mod tests {
             &["open-warning", "quiet"],
             &["quiet", "web-suggestions", "off"],
             &["quiet", "alignment", "left"],
+            &["audio", "volume", "id", "80"],
+            &["audio", "output", "a"],
             &["explorer", "duplicate-drives", "off"],
             &["explorer", "downloads-grouping", "off"],
             &["explorer", "default-view", "on"],

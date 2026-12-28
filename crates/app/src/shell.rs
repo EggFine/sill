@@ -11,6 +11,7 @@ use neo_ui::{
 };
 
 use crate::nav::Page;
+use crate::pages::audio::{self, AudioPage};
 use crate::pages::changes::{self, ChangesPage};
 use crate::pages::context_menu::{self, ContextMenuPage};
 use crate::pages::folders::{self, FoldersPage};
@@ -29,6 +30,7 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub audio: audio::Tool,
     pub home: home::Tool,
     pub profiles: profiles::Tool,
     pub startup: startup::Tool,
@@ -41,6 +43,7 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        audio: audio::Tool::WINDOWS,
         home: home::Tool::WINDOWS,
         profiles: profiles::Tool::WINDOWS,
         startup: startup::Tool::WINDOWS,
@@ -53,6 +56,7 @@ impl Tools {
 }
 
 pub struct Shell {
+    audio: Entity<AudioPage>,
     home: Entity<HomePage>,
     page: Page,
     profiles: Entity<ProfilesPage>,
@@ -108,6 +112,10 @@ impl Shell {
             PersonalizationPage::new(choose(&Group::QUIET), tools.personalization, window, cx)
         });
         cx.observe(&quiet, |_, _, cx| cx.notify()).detach();
+        let audio = cx.new(|_| AudioPage::new(tools.audio));
+        if page == Page::Audio {
+            audio.update(cx, |v, cx| v.read(window, cx));
+        }
         let startup = cx.new(|_| StartupPage::new(tools.startup));
         if page == Page::Startup {
             startup.update(cx, |v, cx| v.read(window, cx));
@@ -128,6 +136,7 @@ impl Shell {
             quiet,
             advanced,
             profiles,
+            audio,
             startup,
             folders: cx.new(|cx| FoldersPage::new(tools.folders, window, cx)),
             changes,
@@ -173,6 +182,7 @@ impl Shell {
                 Page::Personalization => self
                     .personalization
                     .update(cx, |view, cx| view.read(window, cx)),
+                Page::Audio => self.audio.update(cx, |v, cx| v.read(window, cx)),
                 Page::Startup => self.startup.update(cx, |v, cx| v.read(window, cx)),
                 Page::Profiles => self.profiles.update(cx, |view, cx| view.read(window, cx)),
                 Page::Changes => self.changes.update(cx, |view, cx| view.read(window, cx)),
@@ -308,6 +318,7 @@ impl Shell {
             Page::Quiet => self.quiet.clone().into_any_element(),
             Page::Personalization => self.personalization.clone().into_any_element(),
             Page::Folders => self.folders.clone().into_any_element(),
+            Page::Audio => self.audio.clone().into_any_element(),
             Page::Startup => self.startup.clone().into_any_element(),
             Page::Profiles => self.profiles.clone().into_any_element(),
             Page::Changes => self.changes.clone().into_any_element(),
@@ -443,6 +454,7 @@ mod tests {
 
     /// A Windows of the tests' own: nothing here reaches the real one.
     struct Fake {
+        volume: u8,
         startup: bool,
         style: Style,
         desktop: u32,
@@ -457,7 +469,7 @@ mod tests {
     thread_local! {
         // Background work runs on the test's own thread.
         static FAKE: RefCell<Fake> = const {
-            RefCell::new(Fake { startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
+            RefCell::new(Fake { volume:50,startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
         };
     }
 
@@ -488,6 +500,35 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        audio: crate::pages::audio::Tool {
+            read: || {
+                use sill_core::audio::*;
+                let mut p = Panel::default();
+                p.state.outputs.push(Output {
+                    id: "A".into(),
+                    name: "Headphones".into(),
+                });
+                p.state.defaults = Some(Defaults {
+                    media: "A".into(),
+                    console: "A".into(),
+                });
+                p.state.channels.push(Channel {
+                    key: "sample".into(),
+                    name: "Music".into(),
+                    level: fake(|f| f.volume) as f32 / 100.0,
+                });
+                Ok(p)
+            },
+            apply: |_, action| {
+                if let sill_core::audio::Action::Level(0, n) = action {
+                    fake(|f| f.volume = n);
+                    Ok(())
+                } else {
+                    bail!("bad action")
+                }
+            },
+            settings: |_| {},
+        },
         home: crate::pages::home::Tool {
             scan: || sill_core::home::Dashboard {
                 build: "Windows 11 · 26100".into(),
@@ -988,6 +1029,18 @@ mod tests {
         assert_eq!(cx.update(|cx| shell.read(cx).page), Page::Quiet);
         assert!(fake(|f| f.preferences.is_empty()));
     }
+    #[gpui_kit::test]
+    async fn volume_controls_change_only_the_requested_session(cx: &mut TestAppContext) {
+        let (window, _shell) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-audio", cx);
+        click("level-down-0", cx);
+        assert_eq!(fake(|f| f.volume), 45);
+        click("level-zero-0", cx);
+        assert_eq!(fake(|f| f.volume), 0);
+    }
+
     fn choose_group(window: &mut Window, group: &'static str, cx: &mut App) {
         use gpui_kit::{ElementId, SharedString};
         window.click(

@@ -243,3 +243,20 @@ pub fn on_com_thread<T: Send>(work: impl FnOnce() -> Result<T> + Send) -> Result
         Err(panic) => std::panic::resume_unwind(panic),
     })
 }
+pub fn image_name(pid: u32) -> Option<String> {
+    use windows::Win32::System::Threading::{PROCESS_NAME_WIN32, QueryFullProcessImageNameW};
+    let mut text = vec![0u16; 32768];
+    let mut n = text.len() as u32;
+    // SAFETY: request limited query access only, keep the owned process
+    // handle and the sized path buffer alive for the entire query.
+    unsafe {
+        let h = Owned(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?);
+        QueryFullProcessImageNameW(h.0, PROCESS_NAME_WIN32, PWSTR(text.as_mut_ptr()), &mut n)
+            .ok()?;
+    }
+    String::from_utf16(&text[..n as usize])
+        .ok()?
+        .rsplit('\\')
+        .next()
+        .map(str::to_owned)
+}
