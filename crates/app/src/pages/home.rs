@@ -104,7 +104,9 @@ fn matches_query(link: &Link, query: &str) -> bool {
     let extra = match link.key {
         "about" => "版本 软件更新 升级 自动更新 version release update download",
         "files" => "长路径 占用 文件锁 比较 校验 哈希 lock hash sha256 path compare",
-        "layouts" => "显示器 屏幕 双屏 窗口 排列 display screens monitor windows",
+        "layouts" => {
+            "显示器 屏幕 双屏 窗口 排列 找回窗口 跑到屏幕外 离屏 display screens monitor windows rescue offscreen recover"
+        }
         "audio" => "声音 音量 扬声器 耳机 音频 输出 sound speaker headphones volume mixer",
         "quiet" => "广告 骚扰 减少打扰 弹窗 tips ads suggestions",
         "startup" => "自启 开机 启动项 启动慢 onedrive edge login",

@@ -608,7 +608,7 @@ mod tests {
                 });
                 Ok(p)
             },
-            apply: |_, action| {
+            apply: |_, action, _| {
                 assert_eq!(action, sill_core::layouts::Action::Save(0));
                 fake(|f| f.layout_saved = true);
                 Ok(())

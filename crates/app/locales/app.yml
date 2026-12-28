@@ -1103,3 +1103,26 @@ updates:
   error:
     en: "Could not complete the update. Your installed version is unchanged."
     zh-CN: "更新操作未完成，现有版本未受影响。"
+
+rescue:
+  title:
+    en: "Recover off-screen windows"
+    zh-CN: "找回屏幕外窗口"
+  none:
+    en: "No normal windows are fully off screen."
+    zh-CN: "没有完全位于屏幕外的普通窗口。"
+  count:
+    en: "%{count} off screen. Select windows and a destination below."
+    zh-CN: "有 %{count} 个窗口完全离屏。勾选要找回的窗口并选择目标屏幕。"
+  to:
+    en: "Recover here"
+    zh-CN: "找回到这里"
+  move:
+    en: "Display %{n}"
+    zh-CN: "显示器 %{n}"
+  offscreen:
+    en: "This undo would put windows off screen. Continue?"
+    zh-CN: "撤销会让部分窗口回到屏幕外，确定继续？"
+  undo:
+    en: "Restore off-screen positions"
+    zh-CN: "还原屏幕外位置"

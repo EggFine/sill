@@ -41,6 +41,7 @@ try {
     $null = Invoke-SillCheck @('history')
     $null = Invoke-SillCheck @('audio','volume','0','0') 2
     $null = Invoke-SillCheck @('layouts','list')
+    $null = Invoke-SillCheck @('layouts','rescue')
     $null = Invoke-SillCheck @('layouts','recall','1')
     $null = Invoke-SillCheck @('layouts','save','1') 1
     $expectedHash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()

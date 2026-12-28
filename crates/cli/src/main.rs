@@ -39,7 +39,9 @@ Commands:
   layouts                        List displays, windows and layouts
   layouts save 1..3 --confirm    Save a layout
   layouts recall|gather ID [--confirm]  Preview or move windows
-  layouts undo [--confirm]       Preview or restore positions
+  layouts rescue [DISPLAY] [--confirm]   Recover fully off-screen windows
+  layouts move WINDOW DISPLAY [--confirm]  Move a single window
+  layouts undo [--allow-offscreen] [--confirm]       Preview or restore positions
   audio                          List active playback endpoints and mixer IDs
   audio output ID --confirm      Set playback output (or restore-output --confirm)
   audio volume ID 0..100|restore --confirm
@@ -486,19 +488,44 @@ fn layouts(args: &[&str]) -> Result<()> {
         ["save", n] if confirmed => Some(Action::Save(index(n)?)),
         ["recall", n] => Some(Action::Recall(index(n)?)),
         ["gather", n] => Some(Action::Gather(index(n)?)),
-        ["undo"] => Some(Action::Undo),
-        _ => anyhow::bail!("expected list, save ID --confirm, recall ID, gather ID or undo"),
+        ["rescue"] => Some(Action::Rescue(0)),
+        ["rescue", n] => Some(Action::Rescue(index(n)?)),
+        ["move", a, b] => Some(Action::Move(index(a)?, index(b)?)),
+        ["undo"] | ["undo", "--allow-offscreen"] => Some(Action::Undo),
+        _ => anyhow::bail!(
+            "expected list, save ID --confirm, recall ID, gather ID, rescue, move or undo"
+        ),
     };
     let p = layouts::scan()?;
     if let Some(action) = action {
         match action {
             Action::Save(i) | Action::Recall(i) => ensure!(i < p.slots.len(), "layout not found"),
-            Action::Gather(i) => ensure!(i < p.desktop.screens.len(), "display not found"),
+            Action::Move(w, i) => ensure!(
+                w < p.desktop.windows.len() && i < p.desktop.screens.len(),
+                "window or display missing"
+            ),
+            Action::Gather(i) | Action::Rescue(i) => {
+                ensure!(i < p.desktop.screens.len(), "display not found")
+            }
             Action::Undo => {}
         }
         if !matches!(action, Action::Save(_)) {
             let plan = p.preview(action);
             println!("moves={} skipped={}", plan.moves.len(), plan.skipped);
+            if plan
+                .moves
+                .iter()
+                .any(|m| !m.after.visible(&p.desktop.screens))
+            {
+                println!("Warning: undo would place a window off screen");
+                ensure!(
+                    !confirmed || args.contains(&"--allow-offscreen"),
+                    "pass --allow-offscreen before --confirm to proceed"
+                );
+            }
+            if plan.moves.is_empty() && matches!(action, Action::Rescue(_)) {
+                return Ok(());
+            }
             for m in plan.moves {
                 println!("{} -> {:?}", m.before.title, m.after);
             }
@@ -510,8 +537,8 @@ fn layouts(args: &[&str]) -> Result<()> {
         for (i, s) in p.desktop.screens.iter().enumerate() {
             println!("display {} {} {:?}", i + 1, s.id, s.work);
         }
-        for w in &p.desktop.windows {
-            println!("{} {} {:?}", w.title, w.screen.id, w.frame);
+        for (i, w) in p.desktop.windows.iter().enumerate() {
+            println!("window {} {} {} {:?}", i + 1, w.title, w.screen.id, w.frame);
         }
         for (i, slot) in p.slots.iter().enumerate() {
             println!("layout {} windows={}", i + 1, slot.len());
