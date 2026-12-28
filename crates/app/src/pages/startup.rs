@@ -5,6 +5,7 @@ use anyhow::Result;
 use gpui_kit::*;
 use neo_ui::prelude::*;
 use neo_ui::settings::SettingRow;
+use neo_ui::{Select, SelectOption};
 use sill_core::startup::{self, Access, Action as Operation, Inventory, Item};
 
 #[derive(Clone, Copy)]
@@ -153,28 +154,52 @@ impl StartupPage {
 }
 
 impl Render for StartupPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut body = v_flex().w_full().gap_3();
         let items = &self.inventory.items;
         let enabled = items.iter().filter(|i| i.enabled == Some(true)).count();
         let missing = items.iter().filter(|i| i.missing).count();
-        let mut tabs = Segmented::new("startup-filter")
-            .trough()
-            .small()
-            .selected_index(self.filter);
-        for name in ["all", "enabled", "disabled", "missing", "saved"] {
-            tabs = tabs.child(app_text!(&format!("startup.{name}")));
-        }
+        let labels = [
+            "all",
+            "enabled",
+            "disabled",
+            "filter_missing",
+            "filter_saved",
+        ]
+        .map(|key| app_text!(&format!("startup.{key}")));
+        let choose = cx.listener(|this, index: &usize, _, cx| {
+            this.filter = *index;
+            cx.notify();
+        });
+        let filters = if window.viewport_size().width < px(920.) {
+            let options = labels
+                .into_iter()
+                .enumerate()
+                .map(|(ix, label)| SelectOption::new(ix, label))
+                .collect();
+            Select::new("startup-compact", options)
+                .selected(Some(self.filter))
+                .accessibility_label(app_text!("startup.filter"))
+                .w(rems(11.))
+                .on_change(choose)
+                .into_any_element()
+        } else {
+            let mut tabs = Segmented::new("startup-filter")
+                .trough()
+                .small()
+                .selected_index(self.filter);
+            for label in labels {
+                tabs = tabs.child(label);
+            }
+            tabs.on_click(choose).into_any_element()
+        };
         body = body
             .child(
                 h_flex()
                     .flex_wrap()
                     .gap_2()
                     .justify_between()
-                    .child(tabs.on_click(cx.listener(|this, index: &usize, _, cx| {
-                        this.filter = *index;
-                        cx.notify();
-                    })))
+                    .child(filters)
                     .child(
                         Button::new("startup-refresh")
                             .small()

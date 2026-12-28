@@ -32,6 +32,9 @@ pub(super) mod registry {
         format!(r"{hive:?}\{path}\{value}")
     }
 
+    pub fn key_exists(hive: Hive, path: &str) -> Result<bool> {
+        Ok(read(hive, path, "")?.is_some())
+    }
     pub fn read(hive: Hive, path: &str, value: &str) -> Result<Option<Value>> {
         real::read(User, &root(), &name(hive, path, value))
     }
@@ -265,6 +268,72 @@ fn quiet_controls_respect_machine_policy_and_absent_packages() -> Result<()> {
     for e in edits {
         restore(&mut Windows, e.setting)?;
         assert_eq!(inspect(&Windows, e.setting)?.raw, None);
+    }
+    Ok(())
+}
+
+#[test]
+fn view_pairs_restore_exactly_without_resetting_other_folders() -> Result<()> {
+    use Setting::*;
+    let _scratch = client()?;
+    registry::write(User, GENERIC, "IconSize", &Value::dword(96))?;
+    for &v in DefaultView.options() {
+        let target = edit(DefaultView, v)?;
+        assert_eq!(run(&mut Windows, &[target]), [(DefaultView, Applied::Done)]);
+        assert_eq!(inspect(&Windows, DefaultView)?.status.value, v);
+        restore(&mut Windows, DefaultView)?;
+        assert_eq!(read_template()?, None);
+    }
+    registry::write(User, GENERIC, "Mode", &Value::dword(4))?;
+    assert_eq!(
+        inspect(&Windows, DefaultView)?.status.access,
+        Access::Unsupported
+    );
+    registry::write(User, GENERIC, "LogicalViewMode", &Value::dword(1))?;
+    let target = edit(DefaultView, State::List)?;
+    assert_eq!(run(&mut Windows, &[target]), [(DefaultView, Applied::Done)]);
+    restore(&mut Windows, DefaultView)?;
+    assert_eq!(
+        registry::read(User, GENERIC, "Mode")?,
+        Some(Value::dword(4))
+    );
+    assert_eq!(
+        registry::read(User, GENERIC, "LogicalViewMode")?,
+        Some(Value::dword(1))
+    );
+    assert_eq!(
+        registry::read(User, GENERIC, "IconSize")?,
+        Some(Value::dword(96))
+    );
+    Ok(())
+}
+#[test]
+fn classic_menu_blocks_restore_absence_but_never_unblock_external_entries() -> Result<()> {
+    let _scratch = client()?;
+    for s in Setting::EXPLORER {
+        let Target::Extension(id) = s.target() else {
+            continue;
+        };
+        assert_eq!(inspect(&Windows, s)?.status.access, Access::Unsupported);
+        registry::write(
+            Machine,
+            &format!(r"Software\Classes\CLSID\{id}"),
+            "",
+            &Value::text("extension"),
+        )?;
+        let target = edit(s, State::Off)?;
+        assert_eq!(run(&mut Windows, &[target]), [(s, Applied::Done)]);
+        assert_eq!(registry::read(User, BLOCKED, id)?, Some(Value::text("")));
+        restore(&mut Windows, s)?;
+        assert_eq!(registry::read(User, BLOCKED, id)?, None);
+        registry::write(User, BLOCKED, id, &Value::text(""))?;
+        assert_eq!(inspect(&Windows, s)?.status.access, Access::Managed);
+        let target = edit(s, State::On)?;
+        assert!(matches!(
+            run(&mut Windows, &[target])[0].1,
+            Applied::Failed(_)
+        ));
+        assert_eq!(registry::read(User, BLOCKED, id)?, Some(Value::text("")));
     }
     Ok(())
 }

@@ -153,6 +153,20 @@ fn create(
     Ok(Key(key))
 }
 
+/// Keep the shell registration, permissions and data intact under a
+/// different leaf. Never merge or overwrite an existing destination.
+pub fn rename(hive: Hive, parent: &str, from: &str, to: &str) -> Result<()> {
+    use windows::Win32::System::Registry::{KEY_WRITE, RegRenameKey};
+    ensure!(
+        !from.contains('\\') && !to.contains('\\'),
+        "expected leaf names"
+    );
+    let key = open(hive, parent, KEY_WRITE)?.context("missing parent key")?;
+    // SAFETY: both terminated leaf names and the open parent outlive the call.
+    unsafe { RegRenameKey(key.0, &HSTRING::from(from), &HSTRING::from(to)) }.ok()?;
+    Ok(())
+}
+
 pub fn names(hive: Hive, path: &str) -> Result<Vec<String>> {
     let Some(key) = open(hive, path, KEY_QUERY_VALUE)? else {
         return Ok(Vec::new());

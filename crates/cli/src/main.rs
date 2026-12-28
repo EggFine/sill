@@ -26,6 +26,9 @@ Commands:
   quiet <name> on|off            Set an available per-user preference
   quiet preset [--confirm]       Preview or apply available suggestions and tips
   quiet web-suggestions off|restore --confirm   Separate administrator step
+  explorer                       Show navigation, views and classic menu options
+  explorer <name> <choice>       Change a supported Explorer preference
+  explorer duplicate-drives|downloads-grouping off|restore --confirm
   startup [list]                 Show sign-in entries without command arguments
   startup enable|disable|restore ID --confirm   Change one current-user entry
   profiles list                  List local profiles
@@ -66,6 +69,31 @@ fn run(args: &[&str]) -> ExitCode {
         ["profiles", rest @ ..] => return profiles::run(rest),
         ["status"] => status().map(|_| Outcome::Set),
         ["personalize"] => preferences(&Personal::ALL).map(|_| Outcome::Set),
+        ["explorer"] => preferences(&Personal::EXPLORER).and_then(|_| {
+            for feature in [Feature::Drives, Feature::Downloads] {
+                println!("  {}  {:?}", feature.id(), feature.status()?);
+            }
+            Ok(Outcome::Set)
+        }),
+        [
+            "explorer",
+            name @ ("duplicate-drives" | "downloads-grouping"),
+            action @ ("off" | "restore"),
+            "--confirm",
+        ] => {
+            let feature = if *name == "duplicate-drives" {
+                Feature::Drives
+            } else {
+                Feature::Downloads
+            };
+            feature.set(*action == "restore")
+        }
+        ["explorer", name, choice] => {
+            let Some((s, after)) = find_preference(&Personal::EXPLORER, name, choice) else {
+                return usage();
+            };
+            apply_preference(s, after).map(|()| Outcome::Set)
+        }
         ["quiet"] => preferences(&Personal::QUIET).and_then(|_| {
             println!("  web-suggestions  {:?} (admin)", Feature::Web.status()?);
             Ok(Outcome::Set)
@@ -454,6 +482,9 @@ mod tests {
             &["open-warning", "quiet"],
             &["quiet", "web-suggestions", "off"],
             &["quiet", "alignment", "left"],
+            &["explorer", "duplicate-drives", "off"],
+            &["explorer", "downloads-grouping", "off"],
+            &["explorer", "default-view", "on"],
             &["startup", "disable", "id"],
             &["startup", "remove", "id", "--confirm"],
             &["folders", "bad", "on"],

@@ -56,7 +56,11 @@ impl Args {
             } else if let Some(id) = arg.strip_prefix("--page=") {
                 args.page = Page::from_id(id);
             } else if let Some(id) = arg.strip_prefix("--group=") {
-                args.group = Group::ALL.into_iter().find(|g| g.id() == id);
+                args.group = Group::ALL
+                    .into_iter()
+                    .chain(Group::QUIET)
+                    .chain(Group::EXPLORER)
+                    .find(|g| g.id() == id);
             } else if arg == "--dark" {
                 args.mode = Some(Mode::Dark);
             } else if arg == "--light" {

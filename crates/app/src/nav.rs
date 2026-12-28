@@ -8,6 +8,7 @@ use crate::app_text;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Folders,
+    Advanced,
     Personalization,
     Quiet,
     Startup,
@@ -20,8 +21,9 @@ pub enum Page {
 
 impl Page {
     /// Every page, in the sidebar's order.
-    pub const ALL: [Page; 9] = [
+    pub const ALL: [Page; 10] = [
         Page::Folders,
+        Page::Advanced,
         Page::Personalization,
         Page::Quiet,
         Page::Startup,
@@ -36,6 +38,7 @@ impl Page {
     pub fn id(self) -> &'static str {
         match self {
             Page::Folders => "folders",
+            Page::Advanced => "advanced",
             Page::Personalization => "personalization",
             Page::Profiles => "profiles",
             Page::Changes => "changes",
@@ -54,6 +57,7 @@ impl Page {
     pub fn icon(self) -> IconName {
         match self {
             Page::Folders => IconName::FolderOpen,
+            Page::Advanced => IconName::PanelLeft,
             Page::Personalization => IconName::Palette,
             Page::Profiles => IconName::BookmarkCheck,
             Page::Changes => IconName::Undo,

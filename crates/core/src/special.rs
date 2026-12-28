@@ -1,6 +1,7 @@
 //! Explicit, non-portable actions. No elevated process accepts a path, an
 //! account, a registry value or any part of an imported profile from its caller.
 use crate::changes::{Change, Id, State};
+use crate::enhancements;
 use crate::sys::{
     process,
     registry::{
@@ -16,12 +17,17 @@ use anyhow::{Result, ensure};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Feature {
     Web,
+    Drives,
+    Downloads,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     Available,
     Managed,
     Unsupported,
+    OpenDownloads,
+    ReopenDownloads,
+    Ungrouped,
     Active,
     Interrupted,
     Conflict,
@@ -34,14 +40,19 @@ impl Status {
 }
 
 impl Feature {
-    pub const ALL: [Self; 1] = [Self::Web];
+    pub const ALL: [Self; 3] = [Self::Web, Self::Drives, Self::Downloads];
     pub fn id(self) -> &'static str {
         match self {
             Self::Web => "web-suggestions",
+            Self::Drives => "duplicate-drives",
+            Self::Downloads => "downloads-grouping",
         }
     }
     fn step(self, restore: bool) -> &'static str {
         match (self, restore) {
+            (Self::Drives, false) => "hide-duplicate-drives",
+            (Self::Drives, true) => "restore-duplicate-drives",
+            (Self::Downloads, _) => unreachable!("not elevated"),
             (Self::Web, false) => "hide-web-suggestions",
             (Self::Web, true) => "restore-web-suggestions",
         }
@@ -49,29 +60,43 @@ impl Feature {
     pub fn status(self) -> Result<Status> {
         match self {
             Self::Web => web()?.status(),
+            Self::Drives => enhancements::DRIVES.status(),
+            Self::Downloads => enhancements::downloads(),
         }
     }
     pub(crate) fn change(self) -> Result<Option<Change>> {
         if self == Self::Web && !registry::key_exists(Machine, r"Software\Sill\Backup\WebSearch")? {
             return Ok(None);
         }
+        if self == Self::Downloads && !enhancements::tracked()? {
+            return Ok(None);
+        }
         let status = self.status()?;
         Ok(match status {
-            Status::Active | Status::Interrupted | Status::Conflict => Some(Change {
-                id: Id::Special(self),
-                before: State::Inherited,
-                current: match status {
-                    Status::Active => State::Off,
-                    Status::Interrupted => State::Inherited,
-                    _ => State::Other,
-                },
-                conflict: status == Status::Conflict,
-            }),
+            Status::ReopenDownloads | Status::Active | Status::Interrupted | Status::Conflict => {
+                Some(Change {
+                    id: Id::Special(self),
+                    before: if self == Self::Web {
+                        State::Inherited
+                    } else {
+                        State::On
+                    },
+                    current: match status {
+                        Status::Active => State::Off,
+                        Status::Interrupted => State::Inherited,
+                        _ => State::Other,
+                    },
+                    conflict: matches!(status, Status::Conflict | Status::ReopenDownloads),
+                })
+            }
             _ => None,
         })
     }
     pub fn set(self, restore: bool) -> Result<Outcome> {
         check(self.status()?, restore)?;
+        if self == Self::Downloads {
+            return enhancements::ungroup(restore).map(|()| Outcome::Set);
+        }
         let result = run_step_elevated(self.step(restore))?;
         if result == Outcome::Set {
             ensure!(
@@ -88,7 +113,7 @@ impl Feature {
     }
 }
 
-fn check(status: Status, restore: bool) -> Result<()> {
+pub(crate) fn check(status: Status, restore: bool) -> Result<()> {
     ensure!(
         if restore {
             status.can_restore()
@@ -101,10 +126,14 @@ fn check(status: Status, restore: bool) -> Result<()> {
 }
 
 pub(crate) fn run_step(name: &str) -> Option<Result<()>> {
-    for feature in Feature::ALL {
+    for feature in [Feature::Web, Feature::Drives] {
         for restore in [true, false] {
             if feature.step(restore) == name {
                 return Some(match feature {
+                    Feature::Drives => enhancements::DRIVES
+                        .run(restore)
+                        .map(|()| shell::folders_changed()),
+                    Feature::Downloads => unreachable!(),
                     Feature::Web => web()
                         .and_then(|w| w.run(restore))
                         .map(|()| shell::policies_changed()),

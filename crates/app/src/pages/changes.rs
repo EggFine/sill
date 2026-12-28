@@ -137,7 +137,10 @@ impl ChangesPage {
         let state = |value: State| app_text!(&format!("state.{}", value.id()));
         let scope = match item.id {
             Id::Menu(_, Scope::Machine) => app_text!("changes.machine"),
-            Id::Warning | Id::Special(_) => app_text!("changes.admin"),
+            Id::Special(sill_core::special::Feature::Drives) => app_text!("changes.machine"),
+            Id::Warning | Id::Special(sill_core::special::Feature::Web) => {
+                app_text!("changes.admin")
+            }
             _ => app_text!("context_menu.scope.user"),
         };
         let mut note = app_text!(

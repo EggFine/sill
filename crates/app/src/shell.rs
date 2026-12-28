@@ -56,6 +56,7 @@ pub struct Shell {
     folders: Entity<FoldersPage>,
     personalization: Entity<PersonalizationPage>,
     quiet: Entity<PersonalizationPage>,
+    advanced: Entity<PersonalizationPage>,
     changes: Entity<ChangesPage>,
     context_menu: Entity<ContextMenuPage>,
     open_warning: Entity<OpenWarningPage>,
@@ -75,12 +76,24 @@ impl Shell {
     ) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        let personalization =
-            cx.new(|cx| PersonalizationPage::new(group, tools.personalization, window, cx));
+        let choose = |groups: &[Group]| {
+            if groups.contains(&group) {
+                group
+            } else {
+                groups[0]
+            }
+        };
+        let advanced = cx.new(|cx| {
+            PersonalizationPage::new(choose(&Group::EXPLORER), tools.personalization, window, cx)
+        });
+        cx.observe(&advanced, |_, _, cx| cx.notify()).detach();
+        let personalization = cx.new(|cx| {
+            PersonalizationPage::new(choose(&Group::ALL), tools.personalization, window, cx)
+        });
         cx.observe(&personalization, |_, _, cx| cx.notify())
             .detach();
         let quiet = cx.new(|cx| {
-            PersonalizationPage::new(Group::Suggestions, tools.personalization, window, cx)
+            PersonalizationPage::new(choose(&Group::QUIET), tools.personalization, window, cx)
         });
         cx.observe(&quiet, |_, _, cx| cx.notify()).detach();
         let startup = cx.new(|_| StartupPage::new(tools.startup));
@@ -100,6 +113,7 @@ impl Shell {
             page,
             personalization,
             quiet,
+            advanced,
             profiles,
             startup,
             folders: cx.new(|cx| FoldersPage::new(tools.folders, window, cx)),
@@ -118,6 +132,7 @@ impl Shell {
             // A change or restore on another page may have invalidated
             // this page's snapshot without the window losing focus.
             match page {
+                Page::Advanced => self.advanced.update(cx, |v, cx| v.read(window, cx)),
                 Page::Quiet => self.quiet.update(cx, |v, cx| v.read(window, cx)),
                 Page::Personalization => self
                     .personalization
@@ -207,6 +222,7 @@ impl Shell {
                     .active(page == self.page)
                     .dirty(
                         page == Page::Personalization && self.personalization.read(cx).pending()
+                            || page == Page::Advanced && self.advanced.read(cx).pending()
                             || page == Page::Quiet && self.quiet.read(cx).pending(),
                     )
             })
@@ -225,6 +241,8 @@ impl Shell {
         let page = self.page;
         let actions = if page == Page::Personalization {
             self.personalization.update(cx, |view, cx| view.actions(cx))
+        } else if page == Page::Advanced {
+            self.advanced.update(cx, |v, cx| v.actions(cx))
         } else if page == Page::Quiet {
             self.quiet.update(cx, |v, cx| v.actions(cx))
         } else if page == Page::Profiles {
@@ -243,6 +261,7 @@ impl Shell {
                     .child(page.summary()),
             );
         let body = match page {
+            Page::Advanced => self.advanced.clone().into_any_element(),
             Page::Quiet => self.quiet.clone().into_any_element(),
             Page::Personalization => self.personalization.clone().into_any_element(),
             Page::Folders => self.folders.clone().into_any_element(),
@@ -395,6 +414,10 @@ mod tests {
 
     fn initial(s: Personal) -> State {
         match s {
+            Personal::DefaultView => State::Details,
+            Personal::SendTo | Personal::GiveAccess | Personal::Share | Personal::Previous => {
+                State::On
+            }
             Personal::Alignment => State::Center,
             Personal::Search => State::Icon,
             Personal::SystemTheme | Personal::AppsTheme => State::Light,
@@ -867,6 +890,33 @@ mod tests {
         click("confirm-yes", cx);
         assert!(!fake(|f| f.startup));
     }
+    #[gpui_kit::test]
+    async fn explorer_changes_across_groups_and_restores_a_menu_entry(cx: &mut TestAppContext) {
+        let (window, _shell) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-advanced", cx);
+        click("expand-current", cx);
+        step(window, cx, |w, cx| choose_group(w, "2", cx));
+        click("send-to", cx);
+        click("personal-review", cx);
+        assert!(fake(|f| f.preferences.is_empty()));
+        click("personal-apply", cx);
+        assert_eq!(
+            fake(|f| f.preferences.clone()),
+            [
+                (Personal::Expand, State::On),
+                (Personal::SendTo, State::Off)
+            ]
+        );
+        click("neo-settings-nav-changes", cx);
+        click("restore-send-to", cx);
+        assert_eq!(
+            fake(|f| f.preferences.clone()),
+            [(Personal::Expand, State::On)]
+        );
+    }
+
     fn choose_group(window: &mut Window, group: &'static str, cx: &mut App) {
         use gpui_kit::{ElementId, SharedString};
         window.click(

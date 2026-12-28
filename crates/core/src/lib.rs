@@ -10,6 +10,7 @@
 
 pub mod changes;
 pub mod context_menu;
+mod enhancements;
 pub mod explorer;
 pub mod folders;
 pub mod open_warning;

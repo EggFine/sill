@@ -44,12 +44,18 @@ function Wait-SillWindow($App, $Arguments) {
 }
 
 $directory = New-Item -ItemType Directory -Force -Path $Output
-foreach ($page in 'folders','changes','startup','quiet','profiles','desktop','taskbar','appearance','mouse') {
+foreach ($page in 'folders','changes','advanced','views','extensions','search-content','tips','startup','quiet','profiles','desktop','taskbar','appearance','mouse') {
     foreach ($language in 'zh-CN','en') {
         foreach ($theme in 'light','dark') {
             $arguments = @("--page=$page", "--lang=$language", "--$theme")
             if ($page -in 'desktop','taskbar','appearance','mouse') {
                 $arguments = @("--page=personalization", "--group=$page", "--lang=$language", "--$theme")
+            }
+            if ($page -in 'views','extensions') {
+                $arguments = @("--page=advanced", "--group=$page", "--lang=$language", "--$theme")
+            }
+            if ($page -in 'search-content','tips') {
+                $arguments = @("--page=quiet", "--group=$page", "--lang=$language", "--$theme")
             }
             $app = Start-Process -FilePath $Program -ArgumentList $arguments -PassThru
             try {

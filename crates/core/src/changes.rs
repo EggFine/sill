@@ -32,13 +32,20 @@ impl Id {
     pub fn needs_admin(self) -> bool {
         matches!(
             self,
-            Self::Menu(_, Scope::Machine) | Self::Warning | Self::Special(_)
+            Self::Menu(_, Scope::Machine)
+                | Self::Warning
+                | Self::Special(crate::special::Feature::Web | crate::special::Feature::Drives)
         )
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
+    Details,
+    List,
+    Tiles,
+    Content,
+    Icons,
     On,
     Off,
     Left,
@@ -69,6 +76,11 @@ impl State {
 
     pub fn id(self) -> &'static str {
         match self {
+            Self::Details => "details",
+            Self::List => "list",
+            Self::Tiles => "tiles",
+            Self::Content => "content",
+            Self::Icons => "icons",
             Self::On => "on",
             Self::Off => "off",
             Self::Left => "left",

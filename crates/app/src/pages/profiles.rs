@@ -68,6 +68,13 @@ impl Tool {
             }
             Action::New => None,
             Action::Save(p) => {
+                let now = (self.scan)(None);
+                anyhow::ensure!(
+                    p.choices.iter().all(|c| now.iter().any(|r| r.id == c.id
+                        && r.selectable()
+                        && r.status.as_ref().is_ok_and(|s| s.value == c.value))),
+                    "settings changed since preview"
+                );
                 (self.save)(&p)?;
                 Some(p)
             }
@@ -130,13 +137,12 @@ impl ProfilesPage {
     }
 
     pub fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.busy && !(self.data.current.is_none() && !self.data.rows.is_empty()) {
-            self.run(
-                Action::Open(self.data.current.as_ref().map(|p| p.name.clone())),
-                window,
-                cx,
-            );
-        }
+        let action = if self.data.current.is_none() && !self.data.rows.is_empty() {
+            Action::New
+        } else {
+            Action::Open(self.data.current.as_ref().map(|p| p.name.clone()))
+        };
+        self.run(action, window, cx);
     }
 
     fn run(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
@@ -146,6 +152,7 @@ impl ProfilesPage {
         self.busy = true;
         self.error = None;
         let tool = self.tool;
+        let refreshing = matches!(action, Action::New) && self.data.current.is_none();
         let saved = matches!(action, Action::Save(_) | Action::Import(_));
         let exported = matches!(action, Action::Export(..));
         self.task = Some(in_background(
@@ -156,8 +163,18 @@ impl ProfilesPage {
                 this.busy = false;
                 match out {
                     Ok(data) => {
+                        if refreshing {
+                            this.selected.retain(|id| {
+                                data.rows.iter().any(|next| {
+                                    next.id == *id
+                                        && next.selectable()
+                                        && this.data.rows.contains(next)
+                                })
+                            });
+                        } else {
+                            this.selected.clear();
+                        }
                         this.data = data;
-                        this.selected.clear();
                         this.all = false;
                         if saved || exported {
                             Toast::success(if exported {

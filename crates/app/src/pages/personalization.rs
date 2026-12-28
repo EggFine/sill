@@ -97,6 +97,8 @@ impl PersonalizationPage {
     fn groups(&self) -> &'static [Group] {
         if Group::QUIET.contains(&self.group) {
             &Group::QUIET
+        } else if Group::EXPLORER.contains(&self.group) {
+            &Group::EXPLORER
         } else {
             &Group::ALL
         }
@@ -104,12 +106,19 @@ impl PersonalizationPage {
     fn settings(&self) -> &'static [Setting] {
         if Group::QUIET.contains(&self.group) {
             &Setting::QUIET
+        } else if Group::EXPLORER.contains(&self.group) {
+            &Setting::EXPLORER
         } else {
             &Setting::ALL
         }
     }
     fn extra_feature(&self) -> Option<Feature> {
-        Group::QUIET.contains(&self.group).then_some(Feature::Web)
+        match self.group {
+            Group::SearchContent => Some(Feature::Web),
+            Group::Navigation => Some(Feature::Drives),
+            Group::Views => Some(Feature::Downloads),
+            _ => None,
+        }
     }
     fn preset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let added = personalization::quiet_preset(self.values.iter().filter_map(|(s, v)| {
@@ -174,13 +183,25 @@ impl PersonalizationPage {
             Extra::Managed => app_text!("personal.managed"),
             Extra::Conflict => app_text!("personal.conflict"),
             Extra::Unsupported => app_text!("personal.unsupported"),
+            Extra::OpenDownloads | Extra::ReopenDownloads => app_text!("special.open_downloads"),
+            Extra::Ungrouped => app_text!("special.ungrouped"),
             Extra::Interrupted => app_text!("special.interrupted"),
         };
         if let Some(e) = &self.extra_error {
             card = card.child(div().text_sm().child(e.clone()));
         }
         if !restore && status != Extra::Available {
-            return card.child(row.note(text));
+            let mut row = row.note(text);
+            if feature == Feature::Downloads {
+                row = row.control(
+                    Button::new("special-refresh")
+                        .small()
+                        .outline()
+                        .label(app_text!("profiles.refresh"))
+                        .on_click(cx.listener(|this, _, w, cx| this.read(w, cx))),
+                );
+            }
+            return card.child(row);
         }
         card.child(
             row.note(text).control(
@@ -497,8 +518,14 @@ impl Render for PersonalizationPage {
         let mut body = v_flex()
             .w_full()
             .gap_3()
-            .child(tabs.on_click(cx.listener(|this, ix: &usize, _, cx| {
+            .child(tabs.on_click(cx.listener(|this, ix: &usize, window, cx| {
+                if this.applying {
+                    return;
+                }
                 this.group = this.groups()[*ix];
+                this.extra = None;
+                this.extra_error = None;
+                this.read(window, cx);
                 cx.notify();
             })))
             .child(
@@ -556,8 +583,8 @@ impl Render for PersonalizationPage {
             }
         }
         body = body.child(card);
-        if group == Group::SearchContent {
-            body = body.child(self.special_row(Feature::Web, cx));
+        if let Some(feature) = self.extra_feature() {
+            body = body.child(self.special_row(feature, cx));
         }
         body
     }

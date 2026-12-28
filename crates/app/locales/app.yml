@@ -13,6 +13,13 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  advanced:
+    title:
+      en: "Explorer options"
+      zh-CN: "资源管理器增强"
+    summary:
+      en: "Adjust navigation, folder views and classic menu entries. Review before applying."
+      zh-CN: "调整导航窗格、文件夹视图和经典右键菜单，核对后一起应用。"
   startup:
     title:
       en: "Startup apps"
@@ -292,6 +299,21 @@ changes:
     zh-CN: "准备好后，前往「右键菜单」页重启资源管理器。"
 
 state:
+  details:
+    en: "Details"
+    zh-CN: "详细信息"
+  list:
+    en: "List"
+    zh-CN: "列表"
+  tiles:
+    en: "Tiles"
+    zh-CN: "平铺"
+  content:
+    en: "Content"
+    zh-CN: "内容"
+  icons:
+    en: "Icons"
+    zh-CN: "图标"
   left:
     en: "Left"
     zh-CN: "左侧"
@@ -346,6 +368,15 @@ state:
 
 personal:
   group:
+    navigation:
+      en: "Navigation"
+      zh-CN: "导航窗格"
+    views:
+      en: "Folder views"
+      zh-CN: "文件夹视图"
+    extensions:
+      en: "Menu entries"
+      zh-CN: "右键菜单"
     suggestions:
       en: "Suggestions"
       zh-CN: "推荐"
@@ -368,6 +399,15 @@ personal:
       en: "Mouse"
       zh-CN: "鼠标"
   guide:
+    navigation:
+      en: "Navigation settings affect this account. Reopen Explorer after applying."
+      zh-CN: "导航设置仅影响当前账户。修改后请重新打开资源管理器窗口。"
+    views:
+      en: "Templates apply to folders without saved views. Existing layouts stay intact."
+      zh-CN: "默认模板仅影响尚未记住视图的文件夹。已有的文件夹布局会保留。"
+    extensions:
+      en: "Choose entries to show in the classic menu. Windows may need a new sign-in. Other apps’ blocks are preserved."
+      zh-CN: "选择经典右键菜单中显示的项目。已被其他工具屏蔽的扩展会保留原状，部分修改需重新登录。"
     suggestions:
       en: "Choose which suggestions appear in Start, Settings and File Explorer."
       zh-CN: "选择是否在开始菜单、设置和资源管理器中显示推荐。"
@@ -390,6 +430,48 @@ personal:
       en: "Pointer precision changes how far the cursor moves with the speed of your hand."
       zh-CN: "启用后，指针移动的距离会随鼠标移动速度变化。不会调整指针速度滑块。"
   name:
+    expand-current:
+      en: "Expand to the current folder"
+      zh-CN: "展开到当前文件夹"
+    nav-all:
+      en: "Show all folders"
+      zh-CN: "显示所有文件夹"
+    libraries:
+      en: "Show libraries"
+      zh-CN: "显示库"
+    hide-empty:
+      en: "Hide empty drives"
+      zh-CN: "隐藏空驱动器"
+    default-view:
+      en: "Default view for general folders"
+      zh-CN: "普通文件夹默认视图"
+    download-groups:
+      en: "Grouping in the Downloads template"
+      zh-CN: "下载文件夹模板分组"
+    full-path:
+      en: "Show the full path in the title bar"
+      zh-CN: "在标题栏显示完整路径"
+    compact:
+      en: "Compact spacing"
+      zh-CN: "使用紧凑视图"
+    status-bar:
+      en: "Show the status bar"
+      zh-CN: "显示状态栏"
+    icons-only:
+      en: "Always show icons instead of thumbnails"
+      zh-CN: "始终显示图标，不显示缩略图"
+    send-to:
+      en: "Send to"
+      zh-CN: "发送到"
+    give-access:
+      en: "Give access to"
+      zh-CN: "授予访问权限"
+    share:
+      en: "Share"
+      zh-CN: "共享"
+    previous-versions:
+      en: "Restore previous versions"
+      zh-CN: "还原以前的版本"
     start-tips:
       en: "Tips and app recommendations in Start"
       zh-CN: "开始菜单中的提示和应用推荐"
@@ -606,6 +688,24 @@ quiet:
     zh-CN: "没有其他可关闭的项目。"
 
 special:
+  duplicate-drives:
+    en: "Duplicate removable drives"
+    zh-CN: "重复显示的移动驱动器"
+  duplicate-drives-note:
+    en: "Hide the extra navigation entry for all accounts. Requires administrator approval. Reopen Explorer or sign in again."
+    zh-CN: "隐藏导航窗格中多出的入口，保留「此电脑」中的磁盘。影响所有账户，需管理员授权，重新打开资源管理器或重新登录后生效。"
+  downloads-grouping:
+    en: "Grouping in the open Downloads folder"
+    zh-CN: "当前下载文件夹的分组"
+  downloads-grouping-note:
+    en: "Change only the open Downloads view. Keep exactly one Downloads tab open to apply or restore its grouping."
+    zh-CN: "只调整当前打开的下载文件夹。应用或还原时，请只打开一个“下载”标签页。"
+  open_downloads:
+    en: "Open Downloads in one Explorer tab, then refresh to check or restore grouping."
+    zh-CN: "请在资源管理器中只打开一个“下载”标签页，再刷新以检查或还原分组。"
+  ungrouped:
+    en: "This Downloads view is already ungrouped."
+    zh-CN: "当前下载文件夹已取消分组。"
   web-suggestions:
     en: "Web suggestions in Windows Search"
     zh-CN: "Windows 搜索中的网页建议"
@@ -635,6 +735,15 @@ special:
     zh-CN: "继续"
 
 startup:
+  filter:
+    en: "Filter startup apps"
+    zh-CN: "筛选启动项"
+  filter_missing:
+    en: "Missing"
+    zh-CN: "文件缺失"
+  filter_saved:
+    en: "Changed"
+    zh-CN: "我的修改"
   all:
     en: "All"
     zh-CN: "全部"
@@ -660,7 +769,7 @@ startup:
     en: "Company names come from file details and are unverified. For packaged apps and other entries, check Windows settings."
     zh-CN: "公司名来自文件信息，未经签名验证。商店应用等其他项目请查看系统启动设置。"
   summary:
-    en: "%{total} entries · %{enabled} enabled · %{missing} missing files"
+    en: "Total %{total} · Enabled %{enabled} · Missing %{missing}"
     zh-CN: "共 %{total} 项，已启用 %{enabled} 项，文件缺失 %{missing} 项"
   enable:
     en: "Enable"

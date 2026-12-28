@@ -85,7 +85,7 @@ jobs:
         if: matrix.task == 'portable'
         # Some runners have no interactive display. Headless tests still run.
         continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 6
         run: ./scripts/window-check.ps1
       - uses: actions/upload-artifact@v4
         if: matrix.task == 'portable'
@@ -97,7 +97,7 @@ jobs:
   windows-client:
     needs: windows
     runs-on: windows-11-arm
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
         with:
@@ -115,8 +115,10 @@ jobs:
           ./portable/check-windows11.ps1 -Save before.json
           ./portable/sill-cli.exe status
           if ($LASTEXITCODE -ne 0) { throw "CLI status failed" }
+      - name: Test the new CLI operations with isolated profile files
+        run: ./scripts/check-preview.ps1
       - name: Inspect the Windows 11 client in both languages and themes
-        timeout-minutes: 4
+        timeout-minutes: 7
         run: ./scripts/window-check.ps1 -Program ./portable/sill.exe
       - name: Check that opening the app left settings and backups unchanged
         if: "!cancelled() && steps.baseline.outcome == 'success'"
