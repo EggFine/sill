@@ -13,6 +13,7 @@ pub mod changes;
 pub mod context_menu;
 mod enhancements;
 pub mod explorer;
+pub mod files;
 pub mod folders;
 pub mod home;
 pub mod layouts;

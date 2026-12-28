@@ -13,6 +13,13 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  files:
+    title:
+      en: "File tools"
+      zh-CN: "文件工具"
+    summary:
+      en: "Find apps using a file, check long paths and compare file contents."
+      zh-CN: "查找占用文件的程序，检查长路径，比较文件内容。"
   layouts:
     title:
       en: "Window layouts"
@@ -999,3 +1006,59 @@ layouts:
   current:
     en: "Current windows · %{count}"
     zh-CN: "当前窗口 · %{count}"
+
+files:
+  choose:
+    en: "Choose a file"
+    zh-CN: "选择文件"
+  compare:
+    en: "Compare with…"
+    zh-CN: "与另一文件比较…"
+  note:
+    en: "Files are read locally. Hashing and comparison read the entire file and may download online-only files."
+    zh-CN: "仅在本机检查。校验或比较会读取完整文件，可能触发云端文件下载。"
+  hint:
+    en: "Choose one file to inspect its path and check which apps Windows reports are using it. This never closes a process."
+    zh-CN: "选择文件后，可以检查路径并查看 Windows 报告的占用程序。不会关闭任何进程。"
+  hash:
+    en: "Calculate SHA-256"
+    zh-CN: "计算 SHA-256"
+  copy:
+    en: "Copy"
+    zh-CN: "复制"
+  copied:
+    en: "Copied to clipboard"
+    zh-CN: "已复制到剪贴板"
+  path:
+    en: "Copy path"
+    zh-CN: "复制路径"
+  extended:
+    en: "Copy extended path"
+    zh-CN: "复制长路径格式"
+  size:
+    en: "%{bytes} bytes · %{units} UTF-16 units"
+    zh-CN: "%{bytes} 字节 · 路径长度 %{units} 个 UTF-16 单元"
+  long:
+    en: "This exceeds the classic 259-unit limit. Older apps may fail to open it. Lock lookup is unavailable for this path."
+    zh-CN: "超出传统路径的 259 个单元限制，旧程序可能无法打开。此路径不支持占用查询。"
+  holders:
+    en: "Apps using this file"
+    zh-CN: "正在使用此文件的程序"
+  none:
+    en: "Restart Manager reported no apps. Some types of locks are invisible to Windows tools."
+    zh-CN: "重新启动管理器未报告占用程序，部分文件锁可能无法检测。"
+  unavailable:
+    en: "Windows could not check this file for locks."
+    zh-CN: "Windows 无法检查此文件的占用情况。"
+  same:
+    en: "Same size and SHA-256"
+    zh-CN: "大小和 SHA-256 一致"
+  different:
+    en: "File contents differ"
+    zh-CN: "文件内容不同"
+  error:
+    en: "Could not read the file"
+    zh-CN: "无法读取文件"
+  working:
+    en: "Reading file…"
+    zh-CN: "正在读取文件…"

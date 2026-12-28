@@ -3,6 +3,7 @@
 pub mod audio;
 pub mod changes;
 pub mod context_menu;
+pub mod files;
 pub mod folders;
 pub mod home;
 pub mod layouts;

@@ -14,6 +14,7 @@ use crate::nav::Page;
 use crate::pages::audio::{self, AudioPage};
 use crate::pages::changes::{self, ChangesPage};
 use crate::pages::context_menu::{self, ContextMenuPage};
+use crate::pages::files::{self, FilesPage};
 use crate::pages::folders::{self, FoldersPage};
 use crate::pages::home::{self, HomePage, Route};
 use crate::pages::layouts::{self, LayoutsPage};
@@ -31,6 +32,7 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub files: files::Tool,
     pub layouts: layouts::Tool,
     pub audio: audio::Tool,
     pub home: home::Tool,
@@ -45,6 +47,7 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        files: files::Tool::WINDOWS,
         layouts: layouts::Tool::WINDOWS,
         audio: audio::Tool::WINDOWS,
         home: home::Tool::WINDOWS,
@@ -59,6 +62,7 @@ impl Tools {
 }
 
 pub struct Shell {
+    files: Entity<FilesPage>,
     layouts: Entity<LayoutsPage>,
     audio: Entity<AudioPage>,
     home: Entity<HomePage>,
@@ -124,6 +128,10 @@ impl Shell {
         if page == Page::Layouts {
             layouts.update(cx, |v, cx| v.read(window, cx));
         }
+        let files = cx.new(|_| FilesPage::new(tools.files));
+        if page == Page::Files {
+            files.update(cx, |v, cx| v.read(window, cx));
+        }
         let startup = cx.new(|_| StartupPage::new(tools.startup));
         if page == Page::Startup {
             startup.update(cx, |v, cx| v.read(window, cx));
@@ -146,6 +154,7 @@ impl Shell {
             profiles,
             audio,
             layouts,
+            files,
             startup,
             folders: cx.new(|cx| FoldersPage::new(tools.folders, window, cx)),
             changes,
@@ -193,6 +202,7 @@ impl Shell {
                     .update(cx, |view, cx| view.read(window, cx)),
                 Page::Audio => self.audio.update(cx, |v, cx| v.read(window, cx)),
                 Page::Layouts => self.layouts.update(cx, |v, cx| v.read(window, cx)),
+                Page::Files => self.files.update(cx, |v, cx| v.read(window, cx)),
                 Page::Startup => self.startup.update(cx, |v, cx| v.read(window, cx)),
                 Page::Profiles => self.profiles.update(cx, |view, cx| view.read(window, cx)),
                 Page::Changes => self.changes.update(cx, |view, cx| view.read(window, cx)),
@@ -330,6 +340,7 @@ impl Shell {
             Page::Folders => self.folders.clone().into_any_element(),
             Page::Audio => self.audio.clone().into_any_element(),
             Page::Layouts => self.layouts.clone().into_any_element(),
+            Page::Files => self.files.clone().into_any_element(),
             Page::Startup => self.startup.clone().into_any_element(),
             Page::Profiles => self.profiles.clone().into_any_element(),
             Page::Changes => self.changes.clone().into_any_element(),
@@ -465,6 +476,7 @@ mod tests {
 
     /// A Windows of the tests' own: nothing here reaches the real one.
     struct Fake {
+        copied: String,
         layout_saved: bool,
         volume: u8,
         startup: bool,
@@ -481,7 +493,7 @@ mod tests {
     thread_local! {
         // Background work runs on the test's own thread.
         static FAKE: RefCell<Fake> = const {
-            RefCell::new(Fake { layout_saved:false,volume:50,startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
+            RefCell::new(Fake { copied:String::new(),layout_saved:false,volume:50,startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
         };
     }
 
@@ -512,6 +524,21 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        files: crate::pages::files::Tool {
+            inspect: |p| {
+                Ok(sill_core::files::Info {
+                    source: p.to_owned(),
+                    normal: r"C:\demo".into(),
+                    extended: r"\\?\C:\demo".into(),
+                    units: 7,
+                    bytes: 10,
+                    locks: sill_core::files::Locks::Report(vec![]),
+                })
+            },
+            hash: |_| Ok("a".repeat(64)),
+            compare: |_, _| Ok(false),
+            copy: |value, _| fake(|f| f.copied = value),
+        },
         layouts: crate::pages::layouts::Tool {
             read: || {
                 use sill_core::layouts::*;
@@ -1080,6 +1107,22 @@ mod tests {
         step(window, cx, |w, cx| w.click("quick-quiet", cx));
         assert_eq!(cx.update(|cx| shell.read(cx).page), Page::Quiet);
         assert!(fake(|f| f.preferences.is_empty()));
+    }
+    #[gpui_kit::test]
+    async fn file_picker_checks_on_demand_and_copies_the_selected_format(cx: &mut TestAppContext) {
+        let (window, _) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-files", cx);
+        assert!(!cx.did_prompt_for_paths());
+        click("files-choose", cx);
+        cx.simulate_path_prompt_response(|_| Some(vec![r"C:\demo".into()]));
+        cx.run_until_parked();
+        click("files-extended", cx);
+        assert_eq!(fake(|f| f.copied.clone()), r"\\?\C:\demo");
+        click("files-hash", cx);
+        click("copy-hash", cx);
+        assert_eq!(fake(|f| f.copied.clone()), "a".repeat(64));
     }
     #[gpui_kit::test]
     async fn saving_a_layout_requires_confirmation(cx: &mut TestAppContext) {

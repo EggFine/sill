@@ -102,6 +102,7 @@ fn links() -> Vec<Link> {
 }
 fn matches_query(link: &Link, query: &str) -> bool {
     let extra = match link.key {
+        "files" => "长路径 占用 文件锁 比较 校验 哈希 lock hash sha256 path compare",
         "layouts" => "显示器 屏幕 双屏 窗口 排列 display screens monitor windows",
         "audio" => "声音 音量 扬声器 耳机 音频 输出 sound speaker headphones volume mixer",
         "quiet" => "广告 骚扰 减少打扰 弹窗 tips ads suggestions",

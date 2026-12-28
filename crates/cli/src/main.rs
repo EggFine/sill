@@ -32,6 +32,9 @@ Commands:
   explorer                       Show navigation, views and classic menu options
   explorer <name> <choice>       Change a supported Explorer preference
   explorer duplicate-drives|downloads-grouping off|restore --confirm
+  file info PATH                 Inspect path length and reported file holders
+  file hash PATH                 Compute SHA-256 locally
+  file compare FIRST SECOND      Check size and SHA-256 (1 if different)
   layouts                        List displays, windows and layouts
   layouts save 1..3 --confirm    Save a layout
   layouts recall|gather ID [--confirm]  Preview or move windows
@@ -77,6 +80,18 @@ fn run(args: &[&str]) -> ExitCode {
             "--confirm",
         ] => startup(Some((action, id))).map(|_| Outcome::Set),
         ["profiles", rest @ ..] => return profiles::run(rest),
+        ["file", "info", path] => file_info(path).map(|_| Outcome::Set),
+        ["file", "hash", path] => sill_core::files::hash(path.as_ref()).map(|v| {
+            println!("{v}");
+            Outcome::Set
+        }),
+        ["file", "compare", a, b] => {
+            sill_core::files::compare(a.as_ref(), b.as_ref()).and_then(|same| {
+                ensure!(same, "different");
+                println!("equal");
+                Ok(Outcome::Set)
+            })
+        }
         ["layouts", rest @ ..] => layouts(rest).map(|_| Outcome::Set),
         ["audio"] | ["audio", "list"] => audio(&[]).map(|_| Outcome::Set),
         ["audio", items @ .., "--confirm"]
@@ -410,6 +425,26 @@ fn preferences(settings: &[Personal]) -> Result<()> {
         }
     }
     ensure!(!failed, "some preferences could not be read");
+    Ok(())
+}
+
+fn file_info(path: &str) -> Result<()> {
+    use sill_core::files::{self, Locks};
+    let info = files::inspect(path.as_ref())?;
+    println!(
+        "{}\n{}\nbytes={} utf16={}",
+        info.normal, info.extended, info.bytes, info.units
+    );
+    match info.locks {
+        Locks::LongPath => println!("long path, holder lookup unavailable"),
+        Locks::Unavailable(reason) => println!("holder lookup unavailable: {reason}"),
+        Locks::Report(list) => {
+            println!("reported={}", list.len());
+            for item in list {
+                println!("PID={} {}", item.pid, item.name);
+            }
+        }
+    }
     Ok(())
 }
 

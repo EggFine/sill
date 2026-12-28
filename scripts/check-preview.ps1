@@ -36,6 +36,33 @@ try {
     $quiet = @(Invoke-SillCheck @('quiet'))
     $explorer = @(Invoke-SillCheck @('explorer'))
     if ($quiet.Count -ne 12 -or $explorer.Count -ne 16) { throw 'Incomplete settings inventory' }
+    $null = Invoke-SillCheck @('home')
+    $null = Invoke-SillCheck @('history')
+    $null = Invoke-SillCheck @('audio','volume','0','0') 2
+    $null = Invoke-SillCheck @('layouts','list')
+    $null = Invoke-SillCheck @('layouts','recall','1')
+    $null = Invoke-SillCheck @('layouts','save','1') 1
+    $expectedHash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+    $actualHash = Invoke-SillCheck @('file','hash',$file)
+    if ($expectedHash -cne $actualHash) { throw 'File hash mismatch' }
+    $longDir = Join-Path $temp.FullName (('subdir-' + ('a' * 50) + '\') * 5)
+    $null = [IO.Directory]::CreateDirectory($longDir)
+    $long = Join-Path $longDir 'Sill 长路径.txt'
+    [IO.File]::Copy($file,$long)
+    $details = @(Invoke-SillCheck @('file','info',$long))
+    if ($details -notcontains 'long path, holder lookup unavailable') { throw 'Missing path warning' }
+    $null = Invoke-SillCheck @('file','compare',$file,$long)
+    [IO.File]::AppendAllText($long,'!')
+    $null = Invoke-SillCheck @('file','compare',$file,$long) 1
+    $stream = [IO.File]::OpenRead($file)
+    try {
+        $report = @(Invoke-SillCheck @('file','info',$file))
+        if (!($report -match '^reported=')) { throw 'Restart Manager query failed' }
+        $identified = [bool]($report -match "^PID=$PID ")
+        Write-Host "Verified long paths, SHA-256, equal and unequal files. Restart Manager saw the test host: $identified"
+    } finally {
+        $stream.Dispose()
+    }
     $entries = @(Invoke-SillCheck @('startup','list'))
     Write-Host "Verified profile round trip, confirmation gates, $($quiet.Count) quiet controls, $($explorer.Count) Explorer controls and startup scan ($($entries.Count) rows)."
 } finally {
