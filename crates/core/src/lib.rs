@@ -24,6 +24,7 @@ pub mod profiles;
 pub mod special;
 pub mod startup;
 mod sys;
+pub mod updates;
 
 use std::process::ExitCode;
 

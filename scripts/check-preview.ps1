@@ -36,6 +36,7 @@ try {
     $quiet = @(Invoke-SillCheck @('quiet'))
     $explorer = @(Invoke-SillCheck @('explorer'))
     if ($quiet.Count -ne 12 -or $explorer.Count -ne 16) { throw 'Incomplete settings inventory' }
+    $null = Invoke-SillCheck @('updates','download') 2
     $null = Invoke-SillCheck @('home')
     $null = Invoke-SillCheck @('history')
     $null = Invoke-SillCheck @('audio','volume','0','0') 2

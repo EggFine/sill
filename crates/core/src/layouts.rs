@@ -197,39 +197,52 @@ pub fn apply(panel: &Panel, action: Action) -> Result<()> {
     let plan = current.preview(action);
     ensure!(!plan.moves.is_empty(), "no matching windows to move");
     let mut backups = current.undo;
-    backups.retain(|b| {
-        current
-            .desktop
-            .windows
-            .iter()
-            .any(|w| w.identity == b.before.identity)
-    });
+    // A minimized or hidden window may reappear, keep its undo record.
+    backups.retain(|b| os::belongs_to_process(&b.before.identity));
+    let mut recorded = false;
     for m in plan.moves {
         let previous = backups.clone();
         if action != Action::Undo {
             remember(&mut backups, &m);
             local::put("WindowUndo", &backups)?;
         }
-        if let Err(e) = os::place(&m.before, m.after) {
-            // If positioning was rejected without any change keep the
-            // previous record, including any earlier successful move.
-            if action != Action::Undo && os::scan().is_ok_and(|d| d.windows.contains(&m.before)) {
-                local::put("WindowUndo", &previous)?;
+        let actual = match os::place(&m.before, m.after) {
+            Ok(rect) => rect,
+            Err(err) => {
+                if action != Action::Undo && os::scan().is_ok_and(|d| d.windows.contains(&m.before))
+                {
+                    local::put("WindowUndo", &previous)?;
+                }
+                return Err(err);
             }
-            return Err(e);
+        };
+        if !recorded {
+            home::record(
+                "layouts",
+                if action == Action::Undo {
+                    "restore"
+                } else {
+                    "apply"
+                },
+            );
+            recorded = true;
         }
-        if action == Action::Undo {
+        if actual != m.after {
+            if let Some(b) = backups
+                .iter_mut()
+                .find(|b| b.before.identity == m.before.identity)
+            {
+                b.after = actual;
+            }
+            local::put("WindowUndo", &backups)?;
+            ensure!(
+                action != Action::Undo,
+                "application limited window size, original size not restored"
+            );
+        } else if action == Action::Undo {
             backups.retain(|b| b.before.identity != m.before.identity);
             local::put("WindowUndo", &backups)?;
         }
-        home::record(
-            "layouts",
-            if action == Action::Undo {
-                "restore"
-            } else {
-                "apply"
-            },
-        );
     }
     Ok(())
 }

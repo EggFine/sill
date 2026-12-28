@@ -22,6 +22,7 @@ use crate::pages::open_warning::{self, OpenWarningPage};
 use crate::pages::personalization::{self, PersonalizationPage};
 use crate::pages::profiles::{self, ProfilesPage};
 use crate::pages::startup::{self, StartupPage};
+use crate::pages::updates::{self, Updates};
 use crate::{APP_NAME, app_icon, app_text};
 use sill_core::personalization::Group;
 
@@ -32,6 +33,7 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub updates: updates::Tool,
     pub files: files::Tool,
     pub layouts: layouts::Tool,
     pub audio: audio::Tool,
@@ -47,6 +49,7 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        updates: updates::Tool::WINDOWS,
         files: files::Tool::WINDOWS,
         layouts: layouts::Tool::WINDOWS,
         audio: audio::Tool::WINDOWS,
@@ -62,6 +65,7 @@ impl Tools {
 }
 
 pub struct Shell {
+    updates: Entity<Updates>,
     files: Entity<FilesPage>,
     layouts: Entity<LayoutsPage>,
     audio: Entity<AudioPage>,
@@ -92,6 +96,8 @@ impl Shell {
     ) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
+        let updates = cx.new(|cx| Updates::new(tools.updates, window, cx));
+        cx.observe(&updates, |_, _, cx| cx.notify()).detach();
         let home = cx.new(|cx| HomePage::new(tools.home, window, cx));
         cx.subscribe_in(&home, window, |this, _, route: &Route, w, cx| {
             this.navigate(route, w, cx)
@@ -147,6 +153,7 @@ impl Shell {
         }
         Self {
             page,
+            updates,
             home,
             personalization,
             quiet,
@@ -268,6 +275,18 @@ impl Shell {
                     .label(app_text!("home.shortcut"))
                     .on_click(cx.listener(|this, _, w, cx| this.search(w, cx))),
             )
+            .when(
+                self.updates.read(cx).available() && self.page != Page::About,
+                |title| {
+                    title.push_right(
+                        Button::new("show-update")
+                            .small()
+                            .ghost()
+                            .label(app_text!("updates.badge"))
+                            .on_click(cx.listener(|this, _, w, cx| this.open(Page::About, w, cx))),
+                    )
+                },
+            )
             .push_right(
                 Button::new("switch-language")
                     .ghost()
@@ -347,6 +366,7 @@ impl Shell {
             Page::ContextMenu => self.context_menu.clone().into_any_element(),
             Page::OpenWarning => self.open_warning.clone().into_any_element(),
             Page::About => About::new(app_icon(), APP_NAME, env!("CARGO_PKG_VERSION"))
+                .updates_slot(self.updates.clone())
                 .legal(vec!["Copyright © 2026 EggFine".into()], vec![], vec![])
                 .into_any_element(),
         };
@@ -476,6 +496,8 @@ mod tests {
 
     /// A Windows of the tests' own: nothing here reaches the real one.
     struct Fake {
+        update_checks: usize,
+        auto: bool,
         copied: String,
         layout_saved: bool,
         volume: u8,
@@ -493,7 +515,7 @@ mod tests {
     thread_local! {
         // Background work runs on the test's own thread.
         static FAKE: RefCell<Fake> = const {
-            RefCell::new(Fake { copied:String::new(),layout_saved:false,volume:50,startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
+            RefCell::new(Fake { auto:false,update_checks:0,copied:String::new(),layout_saved:false,volume:50,startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
         };
     }
 
@@ -524,6 +546,20 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        updates: crate::pages::updates::Tool {
+            enabled: || Ok(false),
+            set: |on| {
+                fake(|f| f.auto = on);
+                Ok(())
+            },
+            check: || {
+                fake(|f| f.update_checks += 1);
+                Ok(sill_core::updates::Status::Current)
+            },
+            download: |_| panic!("no release"),
+            reveal: |_, _| {},
+            releases: |_| {},
+        },
         files: crate::pages::files::Tool {
             inspect: |p| {
                 Ok(sill_core::files::Info {
@@ -871,6 +907,22 @@ mod tests {
         window.find("classic-menu").checked() == Some(true)
     }
 
+    #[gpui_kit::test]
+    async fn updates_only_connect_on_request_or_after_opt_in(cx: &mut TestAppContext) {
+        let (window, _) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-about", cx);
+        assert_eq!(fake(|f| f.update_checks), 0);
+        click("updates-check", cx);
+        assert_eq!(fake(|f| f.update_checks), 1);
+        click("updates-auto", cx);
+        assert!(fake(|f| f.auto));
+        assert_eq!(fake(|f| f.update_checks), 2);
+        click("updates-auto", cx);
+        assert!(!fake(|f| f.auto));
+        assert_eq!(fake(|f| f.update_checks), 2);
+    }
     #[gpui_kit::test]
     async fn the_sidebar_opens_the_page_it_names(cx: &mut TestAppContext) {
         let (window, shell) = open(cx).await;

@@ -34,7 +34,7 @@ pub fn holders(path: &str) -> Result<Vec<Holder>> {
         }
         result.ok()?;
         ensure!(
-            count as usize <= rows.len() && reason == 0,
+            count as usize <= rows.len() && (count > 0 || reason == 0),
             "incomplete Restart Manager response ({reason})"
         );
         rows.truncate(count as usize);

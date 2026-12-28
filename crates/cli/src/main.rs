@@ -18,6 +18,7 @@ const USAGE: &str = "\
 Usage: sill-cli <command>
 
 Commands:
+  updates [download --confirm]   Check GitHub or save the verified portable ZIP
   home                           Inspect the pinned profile and Windows build
   home pin NAME | home unpin      Choose or clear the startup comparison
   history                        Last 50 successful changes on this account
@@ -98,6 +99,9 @@ fn run(args: &[&str]) -> ExitCode {
             if matches!(items, ["output", _] | ["restore-output"] | ["volume", _, _]) =>
         {
             audio(items).map(|_| Outcome::Set)
+        }
+        ["updates"] | ["updates", "download", "--confirm"] => {
+            updates(args.len() > 1).map(|_| Outcome::Set)
         }
         ["home"] => dashboard().map(|_| Outcome::Set),
         ["home", "pin", name] => {
@@ -425,6 +429,21 @@ fn preferences(settings: &[Personal]) -> Result<()> {
         }
     }
     ensure!(!failed, "some preferences could not be read");
+    Ok(())
+}
+
+fn updates(download: bool) -> Result<()> {
+    use sill_core::updates::{self, Status};
+    match updates::check()? {
+        Status::Unpublished => println!("No published release found"),
+        Status::Current => println!("Up to date"),
+        Status::Available(release) => {
+            println!("{} sha256={}", release.name(), release.digest());
+            if download {
+                println!("Verified {}", updates::download(&release)?.display());
+            }
+        }
+    }
     Ok(())
 }
 

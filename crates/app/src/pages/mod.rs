@@ -11,6 +11,7 @@ pub mod open_warning;
 pub mod personalization;
 pub mod profiles;
 pub mod startup;
+pub mod updates;
 
 use gpui_kit::{AppContext as _, Context, Task, Window};
 

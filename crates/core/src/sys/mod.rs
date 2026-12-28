@@ -3,6 +3,7 @@
 pub mod audio;
 pub mod feature;
 pub mod files;
+pub mod http;
 pub mod layouts;
 pub mod preferences;
 pub mod process;

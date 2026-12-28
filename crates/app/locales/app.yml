@@ -40,7 +40,7 @@ page:
       zh-CN: "首页"
     summary:
       en: "Check your preferences and find a tool. Scans never change Windows settings."
-      zh-CN: "核对常用方案，查找需要的工具。检查时不会改动 Windows 设置。"
+      zh-CN: "查找工具，核对常用方案。检查时不会修改设置。"
   advanced:
     title:
       en: "Explorer options"
@@ -1062,3 +1062,44 @@ files:
   working:
     en: "Reading file…"
     zh-CN: "正在读取文件…"
+
+updates:
+  check:
+    en: "Check for updates"
+    zh-CN: "检查更新"
+  busy:
+    en: "Working…"
+    zh-CN: "正在处理…"
+  auto:
+    en: "Check and download on startup"
+    zh-CN: "启动时检查并下载更新"
+  note:
+    en: "Contact GitHub for stable releases. Verified ZIPs stay in your local Sill folder. Unpack the update yourself to switch versions."
+    zh-CN: "连接 GitHub 检查正式版。校验通过的压缩包保存在本机 Sill 目录，手动解压后即可切换版本。"
+  releases:
+    en: "GitHub releases"
+    zh-CN: "GitHub 发布页"
+  current:
+    en: "You have the latest version."
+    zh-CN: "已是最新版。"
+  none:
+    en: "No published releases were found."
+    zh-CN: "暂未找到公开发布的正式版。"
+  badge:
+    en: "Update available"
+    zh-CN: "有新版本"
+  new:
+    en: "Sill %{version} is available"
+    zh-CN: "发现 Sill %{version}"
+  download:
+    en: "Download and verify"
+    zh-CN: "下载并校验"
+  ready:
+    en: "SHA-256 verified. Unpack the ZIP in a new folder to keep your current version."
+    zh-CN: "SHA-256 校验通过。请解压到新目录，保留当前版本。"
+  show:
+    en: "Show ZIP"
+    zh-CN: "定位压缩包"
+  error:
+    en: "Could not complete the update. Your installed version is unchanged."
+    zh-CN: "更新操作未完成，现有版本未受影响。"

@@ -157,7 +157,14 @@ pub fn scan() -> Result<Desktop> {
         Ok(desktop)
     })
 }
-pub fn place(before: &Window, target: Rect) -> Result<()> {
+pub fn belongs_to_process(id: &Identity) -> bool {
+    let mut pid = 0;
+    // SAFETY: a stale HWND is valid for this query, and the process
+    // id output stays writable for the duration of the call.
+    let tid = unsafe { GetWindowThreadProcessId(HWND(id.hwnd as *mut _), Some(&mut pid)) };
+    tid != 0 && pid == id.pid && process::started(pid).is_none_or(|time| time == id.start)
+}
+pub fn place(before: &Window, target: Rect) -> Result<Rect> {
     physical(|| {
         let h = HWND(before.identity.hwnd as *mut _);
         ensure!(
@@ -177,10 +184,25 @@ pub fn place(before: &Window, target: Rect) -> Result<()> {
                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS,
             )?;
         }
+        let mut constrained = None;
         for _ in 0..30 {
             std::thread::sleep(std::time::Duration::from_millis(20));
-            if describe(h).is_some_and(|w| w.identity == before.identity && w.frame == target) {
-                return Ok(());
+            let Some(actual) = describe(h).filter(|w| w.identity == before.identity) else {
+                break;
+            };
+            let frame = actual.frame;
+            if frame == target {
+                return Ok(frame);
+            }
+            // Some apps enforce a minimum width or height. Record the actual
+            // size only for a stable result at the requested position.
+            if frame.x == target.x && frame.y == target.y && frame != before.frame {
+                if constrained == Some(frame) {
+                    return Ok(frame);
+                }
+                constrained = Some(frame);
+            } else {
+                constrained = None;
             }
         }
         anyhow::bail!("window did not accept requested bounds")
