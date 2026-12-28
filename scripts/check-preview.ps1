@@ -62,6 +62,11 @@ try {
     try {
         $report = @(Invoke-SillCheck @('file','info',$file))
         if (!($report -match '^reported=')) { throw 'Restart Manager query failed' }
+        $folderReport = @(Invoke-SillCheck @('file','info',$temp.FullName))
+        if (!($folderReport -match '^folder checked=[1-9]') -or !($folderReport -match "^PID=$PID ")) {
+            throw 'Folder lock check did not find the fixture holder'
+        }
+        Write-Host "Verified recursive folder scan and lock PID"
         $identified = [bool]($report -match "^PID=$PID ")
         Write-Host "Verified long paths, SHA-256, equal and unequal files. Restart Manager saw the test host: $identified"
     } finally {

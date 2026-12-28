@@ -104,7 +104,9 @@ fn matches_query(link: &Link, query: &str) -> bool {
     let extra = match link.key {
         "scenes" => "模式 场景 一键 办公 游戏 影音 设备联动 work office game movie profile",
         "about" => "版本 软件更新 升级 自动更新 version release update download",
-        "files" => "长路径 占用 文件锁 比较 校验 哈希 lock hash sha256 path compare",
+        "files" => {
+            "长路径 占用 文件锁 文件夹 拖入 粘贴 比较 校验 哈希 lock hash sha256 path compare folder paste"
+        }
         "layouts" => {
             "显示器 屏幕 双屏 窗口 排列 找回窗口 跑到屏幕外 离屏 display screens monitor windows rescue offscreen recover"
         }

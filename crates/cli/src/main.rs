@@ -38,7 +38,7 @@ Commands:
   scenes use NAME [--layout-only] [--confirm]
   scenes undo [--allow-offscreen] [--confirm]
   scenes forget --confirm        Discard latest scene undo record
-  file info PATH                 Inspect path length and reported file holders
+  file info PATH                 Inspect file or folder holders and coverage
   file hash PATH                 Compute SHA-256 locally
   file compare FIRST SECOND      Check size and SHA-256 (1 if different)
   layouts                        List displays, windows and layouts
@@ -457,7 +457,14 @@ fn updates(download: bool) -> Result<()> {
 
 fn file_info(path: &str) -> Result<()> {
     use sill_core::files::{self, Locks};
-    let info = files::inspect(path.as_ref())?;
+    let info = files::inspect(&files::pasted(path)?)?;
+    if let Some(c) = &info.folder {
+        println!(
+            "folder checked={} skipped={} limited={}",
+            c.checked, c.skipped, c.limited
+        );
+        println!("Files only. Directory handles and some locks may be missing.");
+    }
     println!(
         "{}\n{}\nbytes={} utf16={}",
         info.normal, info.extended, info.bytes, info.units

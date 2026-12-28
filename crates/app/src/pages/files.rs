@@ -2,7 +2,11 @@
 use super::in_background;
 use crate::app_text;
 use anyhow::Result;
-use gpui_kit::*;
+use gpui_kit::{
+    base::input::{InputEvent, InputState},
+    *,
+};
+use neo_ui::Input;
 use neo_ui::prelude::*;
 use neo_ui::settings::SettingRow;
 use sill_core::files::{self, Info, Locks};
@@ -36,6 +40,7 @@ enum Output {
 }
 pub struct FilesPage {
     tool: Tool,
+    input: Option<Entity<InputState>>,
     info: Option<Info>,
     hash: Option<String>,
     compared: Option<(PathBuf, bool)>,
@@ -48,6 +53,7 @@ impl FilesPage {
     pub fn new(tool: Tool) -> Self {
         Self {
             tool,
+            input: None,
             info: None,
             hash: None,
             compared: None,
@@ -58,19 +64,43 @@ impl FilesPage {
         }
     }
     pub fn read(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.input.is_none() {
+            let input = cx.new(|cx| InputState::new(w, cx));
+            cx.subscribe_in(&input, w, |this, _, event: &InputEvent, w, cx| {
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    this.paste(w, cx);
+                }
+            })
+            .detach();
+            self.input = Some(input);
+        }
         if let Some(info) = &self.info {
             self.run(Job::Inspect(info.source.clone()), w, cx);
         }
     }
-    fn choose(&mut self, compare: bool, w: &mut Window, cx: &mut Context<Self>) {
+    fn paste(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(input) = &self.input else {
+            return;
+        };
+        match files::pasted(&input.read(cx).value()) {
+            Ok(path) => self.run(Job::Inspect(path), w, cx),
+            Err(_) => {
+                self.error = Some(app_text!("paths.one"));
+                cx.notify();
+            }
+        }
+    }
+    fn choose(&mut self, compare: bool, folder: bool, w: &mut Window, cx: &mut Context<Self>) {
         if self.busy {
             return;
         }
         let rx = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
+            files: !folder,
+            directories: folder,
             multiple: false,
-            prompt: Some(if compare {
+            prompt: Some(if folder {
+                app_text!("paths.choose")
+            } else if compare {
                 app_text!("files.compare")
             } else {
                 app_text!("files.choose")
@@ -110,7 +140,12 @@ impl FilesPage {
         self.hash = None;
         self.compared = None;
         self.copied = false;
-        if matches!(job, Job::Inspect(_)) {
+        if let Job::Inspect(path) = &job {
+            if let Some(input) = &self.input {
+                input.update(cx, |field, cx| {
+                    field.set_value(path.to_string_lossy().into_owned(), w, cx)
+                });
+            }
             self.info = None;
         }
         let tool = self.tool;
@@ -160,7 +195,15 @@ impl Render for FilesPage {
                 .primary()
                 .disabled(self.busy)
                 .label(app_text!("files.choose"))
-                .on_click(cx.listener(|this, _, w, cx| this.choose(false, w, cx))),
+                .on_click(cx.listener(|this, _, w, cx| this.choose(false, false, w, cx))),
+        );
+        actions = actions.child(
+            Button::new("files-dir")
+                .small()
+                .outline()
+                .disabled(self.busy)
+                .label(app_text!("paths.choose"))
+                .on_click(cx.listener(|this, _, w, cx| this.choose(false, true, w, cx))),
         );
         if self.info.is_some() {
             actions = actions.child(
@@ -175,7 +218,52 @@ impl Render for FilesPage {
         if self.busy {
             actions = actions.child(div().text_sm().child(app_text!("files.working")));
         }
-        let mut body = v_flex().w_full().gap_3().child(actions);
+        let mut body =
+            v_flex()
+                .w_full()
+                .gap_3()
+                .on_drop(cx.listener(|this, paths: &ExternalPaths, w, cx| {
+                    if this.busy {
+                        return;
+                    }
+                    if let [path] = paths.paths() {
+                        this.run(Job::Inspect(path.clone()), w, cx);
+                    } else {
+                        this.error = Some(app_text!("paths.one"));
+                        cx.notify();
+                    }
+                }));
+        if let Some(input) = &self.input {
+            body = body.child(
+                inset(cx)
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(div().text_sm().child(app_text!("paths.drop")))
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .gap_2()
+                            .child(
+                                div().flex_1().min_w_0().child(
+                                    Input::new(input)
+                                        .w_full()
+                                        .accessibility_label(app_text!("paths.drop")),
+                                ),
+                            )
+                            .child(
+                                Button::new("path-submit")
+                                    .small()
+                                    .outline()
+                                    .disabled(self.busy)
+                                    .label(app_text!("paths.inspect"))
+                                    .on_click(cx.listener(|this, _, w, cx| this.paste(w, cx))),
+                            ),
+                    ),
+            );
+        }
+        body = body.child(actions);
         if let Some(error) = &self.error {
             body = body.child(
                 inset(cx).child(SettingRow::new(app_text!("files.error")).note(error.clone())),
@@ -184,7 +272,7 @@ impl Render for FilesPage {
         let Some(info) = &self.info else {
             return body
                 .child(inset(cx).child(
-                    SettingRow::new(app_text!("files.hint")).note(app_text!("files.note")),
+                    SettingRow::new(app_text!("files.hint")).note(app_text!("paths.scope")),
                 ));
         };
         let mut path = inset(cx)
@@ -197,11 +285,11 @@ impl Render for FilesPage {
                 div()
                     .text_sm()
                     .text_color(cx.theme().muted_foreground)
-                    .child(app_text!(
-                        "files.size",
-                        bytes = info.bytes,
-                        units = info.units
-                    )),
+                    .child(if let Some(c) = &info.folder {
+                        app_text!("paths.report", count = c.checked, skip = c.skipped)
+                    } else {
+                        app_text!("files.size", bytes = info.bytes, units = info.units)
+                    }),
             )
             .child(
                 h_flex()
@@ -220,12 +308,48 @@ impl Render for FilesPage {
                         cx,
                     )),
             );
+        if let Some(c) = &info.folder {
+            if c.limited {
+                path = path.child(div().text_sm().child(app_text!("paths.limit")));
+            }
+            path = path.child(
+                div()
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(app_text!("paths.scope")),
+            );
+        }
         if self.copied {
             path = path.child(div().text_sm().child(app_text!("files.copied")));
         }
-        body = body
-            .child(path)
-            .child(div().font_semibold().child(app_text!("files.holders")));
+        body = body.child(path);
+        if let Some(hash) = &self.hash {
+            body = body.child(
+                inset(cx).child(
+                    SettingRow::new("SHA-256")
+                        .note(format!("{}\n{}", &hash[..32], &hash[32..]))
+                        .wide(true)
+                        .control(self.copy("copy-hash", app_text!("files.copy"), hash.clone(), cx)),
+                ),
+            );
+        }
+        if let Some((path, same)) = &self.compared {
+            body = body.child(
+                inset(cx).child(
+                    SettingRow::new(if *same {
+                        app_text!("files.same")
+                    } else {
+                        app_text!("files.different")
+                    })
+                    .note(path.display().to_string()),
+                ),
+            );
+        }
+        body = body.child(div().font_semibold().child(if info.folder.is_some() {
+            app_text!("paths.title")
+        } else {
+            app_text!("files.holders")
+        }));
         match &info.locks {
             Locks::LongPath => body = body.child(inset(cx).child(app_text!("files.long"))),
             Locks::Unavailable(reason) => {
@@ -235,7 +359,11 @@ impl Render for FilesPage {
                     ))
             }
             Locks::Report(rows) if rows.is_empty() => {
-                body = body.child(div().text_sm().child(app_text!("files.none")))
+                body = body.child(div().text_sm().child(if info.folder.is_some() {
+                    app_text!("paths.empty")
+                } else {
+                    app_text!("files.none")
+                }))
             }
             Locks::Report(rows) => {
                 for row in rows {
@@ -245,6 +373,9 @@ impl Render for FilesPage {
                         ));
                 }
             }
+        }
+        if info.folder.is_some() {
+            return body;
         }
         let target = info.source.clone();
         body = body
@@ -268,7 +399,9 @@ impl Render for FilesPage {
                             .outline()
                             .disabled(self.busy)
                             .label(app_text!("files.compare"))
-                            .on_click(cx.listener(|this, _, w, cx| this.choose(true, w, cx))),
+                            .on_click(
+                                cx.listener(|this, _, w, cx| this.choose(true, false, w, cx)),
+                            ),
                     ),
             )
             .child(
@@ -277,28 +410,6 @@ impl Render for FilesPage {
                     .text_color(cx.theme().muted_foreground)
                     .child(app_text!("files.note")),
             );
-        if let Some(hash) = &self.hash {
-            body = body.child(
-                inset(cx).child(
-                    SettingRow::new("SHA-256")
-                        .note(format!("{}\n{}", &hash[..32], &hash[32..]))
-                        .wide(true)
-                        .control(self.copy("copy-hash", app_text!("files.copy"), hash.clone(), cx)),
-                ),
-            );
-        }
-        if let Some((path, same)) = &self.compared {
-            body = body.child(
-                inset(cx).child(
-                    SettingRow::new(if *same {
-                        app_text!("files.same")
-                    } else {
-                        app_text!("files.different")
-                    })
-                    .note(path.display().to_string()),
-                ),
-            );
-        }
         body
     }
 }

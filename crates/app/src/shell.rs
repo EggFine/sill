@@ -588,6 +588,7 @@ mod tests {
         files: crate::pages::files::Tool {
             inspect: |p| {
                 Ok(sill_core::files::Info {
+                    folder: None,
                     source: p.to_owned(),
                     normal: r"C:\demo".into(),
                     extended: r"\\?\C:\demo".into(),
