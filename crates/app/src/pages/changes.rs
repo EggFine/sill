@@ -116,7 +116,7 @@ impl ChangesPage {
         });
     }
 
-    fn label(id: Id) -> SharedString {
+    pub(super) fn label(id: Id) -> SharedString {
         match id {
             Id::Folder(s) => folders::title(s),
             Id::Personal(s) => personalization::title(s),

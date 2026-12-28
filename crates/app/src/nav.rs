@@ -11,17 +11,19 @@ pub enum Page {
     Personalization,
     ContextMenu,
     OpenWarning,
+    Profiles,
     Changes,
     About,
 }
 
 impl Page {
     /// Every page, in the sidebar's order.
-    pub const ALL: [Page; 6] = [
+    pub const ALL: [Page; 7] = [
         Page::Folders,
         Page::Personalization,
         Page::ContextMenu,
         Page::OpenWarning,
+        Page::Profiles,
         Page::Changes,
         Page::About,
     ];
@@ -31,6 +33,7 @@ impl Page {
         match self {
             Page::Folders => "folders",
             Page::Personalization => "personalization",
+            Page::Profiles => "profiles",
             Page::Changes => "changes",
             Page::ContextMenu => "context_menu",
             Page::OpenWarning => "open_warning",
@@ -46,6 +49,7 @@ impl Page {
         match self {
             Page::Folders => IconName::FolderOpen,
             Page::Personalization => IconName::Palette,
+            Page::Profiles => IconName::BookmarkCheck,
             Page::Changes => IconName::Undo,
             Page::ContextMenu => IconName::SquareMenu,
             Page::OpenWarning => IconName::ShieldAlert,

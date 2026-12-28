@@ -13,6 +13,13 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  profiles:
+    title:
+      en: "My profiles"
+      zh-CN: "我的方案"
+    summary:
+      en: "Save selected preferences or compare a profile with this PC. Backups stay on this PC."
+      zh-CN: "保存一组偏好，或与本机设置逐项核对。原始备份仅留在本机。"
   personalization:
     title:
       en: "Personalization"
@@ -444,3 +451,80 @@ personal:
   done:
     en: "Applied"
     zh-CN: "已应用"
+
+profiles:
+  choose:
+    en: "Choose a profile"
+    zh-CN: "选择方案"
+  new:
+    en: "New profile"
+    zh-CN: "新建方案"
+  import:
+    en: "Import JSON"
+    zh-CN: "导入 JSON"
+  export:
+    en: "Export JSON"
+    zh-CN: "导出 JSON"
+  delete:
+    en: "Delete"
+    zh-CN: "删除"
+  saved:
+    en: "Profile saved locally."
+    zh-CN: "方案已保存到本机。"
+  exported:
+    en: "Profile exported."
+    zh-CN: "方案已导出。"
+  delete_confirm:
+    en: "Delete “%{name}”?"
+    zh-CN: "删除「%{name}」？"
+  delete_note:
+    en: "Only the local profile will be removed. Settings and backups will stay as they are."
+    zh-CN: "只删除本机方案。不会改动当前设置或原始备份。"
+  apply_confirm:
+    en: "Apply %{count} selected changes?"
+    zh-CN: "应用选中的 %{count} 项改动？"
+  apply_note:
+    en: "Review the results here. Undo individual changes in My changes. Some settings take effect at the next sign-in."
+    zh-CN: "可在此查看结果，在「我的修改」中逐项还原。部分设置下次登录生效。"
+  none:
+    en: "Clear selection"
+    zh-CN: "取消全选"
+  all:
+    en: "Select available"
+    zh-CN: "全选可用项"
+  save:
+    en: "Save (%{count})"
+    zh-CN: "保存（%{count}）"
+  invalid:
+    en: "Enter a unique name of up to 48 characters without filename punctuation."
+    zh-CN: "请用不超过 48 个字符的唯一名称，避开文件名禁用符号。"
+  default:
+    en: "No explicit value to save"
+    zh-CN: "没有可保存的明确值"
+  failed:
+    en: "Couldn’t complete the operation"
+    zh-CN: "操作未完成"
+  name:
+    en: "Profile name"
+    zh-CN: "方案名称"
+  name_note:
+    en: "Use a new name each time. Existing profiles are kept."
+    zh-CN: "请使用新名称，已有方案会保留。"
+  pick:
+    en: "Choose the current settings to include. Only explicit, available choices can be saved."
+    zh-CN: "勾选要保存的当前设置。只能保存本机可用且有明确值的项目。"
+  summary:
+    en: "%{changed} of %{count} settings to review"
+    zh-CN: "共 %{count} 项，%{changed} 项待核对"
+  ready:
+    en: "%{ready} available · %{blocked} unavailable. Select the changes you want."
+    zh-CN: "可应用 %{ready} 项，受限 %{blocked} 项。请勾选要应用的改动。"
+  refresh:
+    en: "Refresh"
+    zh-CN: "刷新"
+  show:
+    en: "Include matching settings"
+    zh-CN: "显示已匹配项"
+  matching:
+    en: "All settings match."
+    zh-CN: "全部设置均已匹配。"

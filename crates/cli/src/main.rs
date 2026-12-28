@@ -2,6 +2,8 @@
 
 #![forbid(unsafe_code)]
 
+mod profiles;
+
 use std::process::ExitCode;
 
 use anyhow::{Result, ensure};
@@ -19,6 +21,13 @@ Commands:
   folders <name> on|off|restore  Set extensions, hidden, this-pc or recent
   personalize                    List per-user preferences and their choices
   personalize <name> <choice>    Apply one preference (use restore <name> to undo)
+  profiles list                  List local profiles
+  profiles save NAME [id ...]    Save available settings or the selected ones
+  profiles show NAME             Compare with this PC
+  profiles apply NAME [id ...] --confirm
+  profiles import FILE           Save JSON without applying
+  profiles export NAME FILE      Write a new .json file
+  profiles delete NAME --confirm Remove a local profile
   changes                        List Sill backups with their IDs
   restore <id>                   Restore a single unchanged entry
   restore all --confirm          Restore all unchanged entries, skipping conflicts
@@ -40,6 +49,7 @@ fn main() -> ExitCode {
 
 fn run(args: &[&str]) -> ExitCode {
     let done = match args {
+        ["profiles", rest @ ..] => return profiles::run(rest),
         ["status"] => status().map(|_| Outcome::Set),
         ["personalize"] => preferences().map(|_| Outcome::Set),
         ["personalize", name, choice] => {

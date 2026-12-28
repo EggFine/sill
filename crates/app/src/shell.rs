@@ -16,6 +16,7 @@ use crate::pages::context_menu::{self, ContextMenuPage};
 use crate::pages::folders::{self, FoldersPage};
 use crate::pages::open_warning::{self, OpenWarningPage};
 use crate::pages::personalization::{self, PersonalizationPage};
+use crate::pages::profiles::{self, ProfilesPage};
 use crate::{APP_NAME, app_icon, app_text};
 use sill_core::personalization::Group;
 
@@ -26,6 +27,7 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub profiles: profiles::Tool,
     pub folders: folders::Tool,
     pub personalization: personalization::Tool,
     pub changes: changes::Tool,
@@ -35,6 +37,7 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        profiles: profiles::Tool::WINDOWS,
         folders: folders::Tool::WINDOWS,
         personalization: personalization::Tool::WINDOWS,
         changes: changes::Tool::WINDOWS,
@@ -45,6 +48,7 @@ impl Tools {
 
 pub struct Shell {
     page: Page,
+    profiles: Entity<ProfilesPage>,
     folders: Entity<FoldersPage>,
     personalization: Entity<PersonalizationPage>,
     changes: Entity<ChangesPage>,
@@ -70,6 +74,11 @@ impl Shell {
             cx.new(|cx| PersonalizationPage::new(group, tools.personalization, window, cx));
         cx.observe(&personalization, |_, _, cx| cx.notify())
             .detach();
+        let profiles = cx.new(|cx| ProfilesPage::new(tools.profiles, window, cx));
+        cx.observe(&profiles, |_, _, cx| cx.notify()).detach();
+        if page == Page::Profiles {
+            profiles.update(cx, |v, cx| v.read(window, cx));
+        }
         let changes = cx.new(|cx| ChangesPage::new(tools.changes, window, cx));
         if page == Page::Changes {
             changes.update(cx, |view, cx| view.read(window, cx));
@@ -77,6 +86,7 @@ impl Shell {
         Self {
             page,
             personalization,
+            profiles,
             folders: cx.new(|cx| FoldersPage::new(tools.folders, window, cx)),
             changes,
             context_menu: cx.new(|cx| ContextMenuPage::new(tools.context_menu, window, cx)),
@@ -96,6 +106,7 @@ impl Shell {
                 Page::Personalization => self
                     .personalization
                     .update(cx, |view, cx| view.read(window, cx)),
+                Page::Profiles => self.profiles.update(cx, |view, cx| view.read(window, cx)),
                 Page::Changes => self.changes.update(cx, |view, cx| view.read(window, cx)),
                 Page::Folders => self.folders.update(cx, |view, cx| view.read(window, cx)),
                 Page::ContextMenu => self
@@ -194,6 +205,8 @@ impl Shell {
         let page = self.page;
         let actions = if page == Page::Personalization {
             self.personalization.update(cx, |view, cx| view.actions(cx))
+        } else if page == Page::Profiles {
+            self.profiles.update(cx, |view, cx| view.actions(cx))
         } else {
             None
         };
@@ -210,6 +223,7 @@ impl Shell {
         let body = match page {
             Page::Personalization => self.personalization.clone().into_any_element(),
             Page::Folders => self.folders.clone().into_any_element(),
+            Page::Profiles => self.profiles.clone().into_any_element(),
             Page::Changes => self.changes.clone().into_any_element(),
             Page::ContextMenu => self.context_menu.clone().into_any_element(),
             Page::OpenWarning => self.open_warning.clone().into_any_element(),
@@ -369,6 +383,52 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        profiles: crate::pages::profiles::Tool {
+            list: || Ok(vec!["Desk".to_string()]),
+            load: |name| {
+                sill_core::profiles::Profile::new(
+                    name.to_string(),
+                    [Setting::Extensions, Setting::Hidden]
+                        .into_iter()
+                        .map(|s| sill_core::profiles::Choice {
+                            id: Id::Folder(s),
+                            value: State::On,
+                        })
+                        .collect(),
+                )
+            },
+            save: |_| Ok(()),
+            remove: |_| Ok(()),
+            import: |_| bail!("broken"),
+            export: |_, _| Ok(()),
+            scan: |profile| {
+                [Setting::Extensions, Setting::Hidden]
+                    .into_iter()
+                    .map(|s| sill_core::profiles::Row {
+                        id: Id::Folder(s),
+                        status: Ok(Preference {
+                            value: if fake(|f| f.edits.contains(&s)) {
+                                State::On
+                            } else {
+                                State::Off
+                            },
+                            access: Access::Ready,
+                        }),
+                        target: profile.map(|_| State::On),
+                    })
+                    .collect()
+            },
+            apply: |rows| {
+                rows.iter()
+                    .map(|r| {
+                        if let Id::Folder(s) = r.id {
+                            fake(|f| f.edits.push(s));
+                        }
+                        (r.id, Applied::Done)
+                    })
+                    .collect()
+            },
+        },
         personalization: personalization::Tool {
             read: |s| {
                 let value = fake(|f| {
@@ -696,6 +756,23 @@ mod tests {
         step(window, cx, |window, _| {
             assert_eq!(window.find("extensions").checked(), Some(false));
         });
+    }
+
+    #[gpui_kit::test]
+    async fn applying_a_profile_requires_confirmation_and_only_writes_selected_rows(
+        cx: &mut TestAppContext,
+    ) {
+        let (window, _shell) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-profiles", cx);
+        click("profile-extensions", cx);
+        click("profile-commit", cx);
+        click("confirm-no", cx);
+        assert!(fake(|f| f.edits.is_empty()));
+        click("profile-commit", cx);
+        click("confirm-yes", cx);
+        assert_eq!(fake(|f| f.edits.clone()), [Setting::Extensions]);
     }
 
     fn choose_group(window: &mut Window, group: &'static str, cx: &mut App) {
