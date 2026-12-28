@@ -180,7 +180,9 @@ impl ClipboardPage {
         });
         match r {
             Ok(p) => {
-                let changed = p.excluded != self.policy.excluded;
+                // Applying exclusions explicitly also clears history if unchanged.
+                let changed =
+                    p.excluded != self.policy.excluded || p.minutes == self.policy.minutes;
                 self.policy = p;
                 if changed {
                     self.clear(w, cx);

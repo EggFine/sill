@@ -26,12 +26,13 @@ pub enum Page {
     Changes,
     Clipboard,
     Batch,
+    Recovery,
     About,
 }
 
 impl Page {
     /// Every page, in the sidebar's order.
-    pub const ALL: [Page; 20] = [
+    pub const ALL: [Page; 21] = [
         Page::Home,
         Page::Quick,
         Page::Folders,
@@ -51,6 +52,7 @@ impl Page {
         Page::Changes,
         Page::Clipboard,
         Page::Batch,
+        Page::Recovery,
         Page::About,
     ];
 
@@ -60,6 +62,7 @@ impl Page {
             Page::Studio => "studio",
             Page::Clipboard => "clipboard",
             Page::Batch => "batch",
+            Page::Recovery => "recovery",
             Page::Home => "home",
             Page::Folders => "folders",
             Page::Advanced => "advanced",
@@ -89,6 +92,7 @@ impl Page {
             Page::Studio => IconName::Monitor,
             Page::Clipboard => IconName::BookmarkCheck,
             Page::Batch => IconName::FolderOpen,
+            Page::Recovery => IconName::Undo,
             Page::Home => IconName::House,
             Page::Folders => IconName::FolderOpen,
             Page::Advanced => IconName::PanelLeft,

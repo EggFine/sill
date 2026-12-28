@@ -13,6 +13,13 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  recovery:
+    title:
+      en: "Restore center"
+      zh-CN: "恢复中心"
+    summary:
+      en: "Review changes by tool or restore Sill preferences after an upgrade."
+      zh-CN: "按工具查看可撤销的修改，或在升级后恢复 Sill 偏好。"
   batch:
     title:
       en: "Folder tools"
@@ -36,11 +43,11 @@ page:
       zh-CN: "拖动示意图中的窗口，或将保存的布局匹配到当前屏幕。"
   automation:
     title:
-      en: "Device suggestions"
-      zh-CN: "设备联动"
+      en: "Scene rules"
+      zh-CN: "场景联动"
     summary:
-      en: "Suggest a scene when the set of connected displays or playback devices matches."
-      zh-CN: "显示器或播放设备的连接组合匹配时，推荐对应场景。"
+      en: "Review scenes suggested by displays, playback devices, time or open apps."
+      zh-CN: "按显示器、播放设备、时段或打开的应用推荐场景。"
   quick:
     title:
       en: "Quick actions"
@@ -1373,7 +1380,7 @@ automation:
     zh-CN: "正在等待连续两次匹配…"
   no_match:
     en: "No scene matches this setup."
-    zh-CN: "当前设备组合没有匹配的场景。"
+    zh-CN: "当前没有匹配的场景。"
   condition:
     en: "Remember current connections"
     zh-CN: "记住当前连接组合"
@@ -1718,3 +1725,138 @@ batch:
   show:
     en: "Review latest batch"
     zh-CN: "查看最近记录"
+
+schedule:
+  title:
+    en: "Time and app rules"
+    zh-CN: "时间与应用规则"
+  hint:
+    en: "Enter local hours like 22:30-07:00 or an app with a visible window like editor.exe. Choose a scene below. App rules take priority over devices, then time. Conflicts pause suggestions."
+    zh-CN: "输入本地时段（如 22:30-07:00）或有可见窗口的程序名（如 editor.exe），再选择下方场景。按应用、设备、时段的顺序匹配，冲突时暂停建议。"
+  bind:
+    en: "Recommend %{name}"
+    zh-CN: "推荐「%{name}」"
+  confirm:
+    en: "Save this suggestion rule?"
+    zh-CN: "保存此推荐规则？"
+  invalid:
+    en: "Use HH:MM-HH:MM or a single executable name such as editor.exe."
+    zh-CN: "请输入 HH:MM-HH:MM 或程序名，例如 editor.exe。"
+  remove:
+    en: "Remove this rule?"
+    zh-CN: "移除此规则？"
+
+restorepoint:
+  point:
+    en: "Sill preferences"
+    zh-CN: "Sill 偏好快照"
+  hint:
+    en: "Save a local checkpoint before switching versions. Includes favorites, update preferences, shortcuts, layouts, scenes and rules. Excludes Windows settings, files and clipboard history."
+    zh-CN: "更换版本前可在本机保存快照。包括收藏、更新偏好、快捷键、布局、场景和规则。不会保存 Windows 设置、文件或剪贴板内容。"
+  save:
+    en: "Save checkpoint"
+    zh-CN: "保存快照"
+  save_note:
+    en: "Replace any previous checkpoint with the current preferences?"
+    zh-CN: "用当前偏好替换已有快照？"
+  swap:
+    en: "Restore checkpoint"
+    zh-CN: "恢复这一份"
+  retry:
+    en: "Resume restore"
+    zh-CN: "继续上次恢复"
+  swap_note:
+    en: "Restore the listed Sill preferences, including any enabled options? Your current preferences become the return point. Restart Sill afterwards."
+    zh-CN: "恢复所列偏好及其启用状态？当前偏好会成为新的回退点。完成后请重启 Sill。"
+  clear:
+    en: "Remove checkpoint"
+    zh-CN: "删除快照"
+  clear_note:
+    en: "Remove this saved checkpoint? Current preferences stay as they are."
+    zh-CN: "删除本地快照？当前偏好保持不变。"
+  saved:
+    en: "Saved with %{version} · %{count} groups differ"
+    zh-CN: "保存版本 %{version} · %{count} 组有差异"
+  done:
+    en: "Preferences restored. Restart Sill for all changes to take effect."
+    zh-CN: "已恢复偏好，重启 Sill 后全部生效。"
+  tools:
+    en: "Undo by tool"
+    zh-CN: "按工具撤销"
+  undo:
+    en: "Review changes in each tool. A backup may no longer match the current app or device."
+    zh-CN: "进入对应工具核对并撤销。应用或设备变动后，原记录可能不再适用。"
+  count:
+    en: "%{n} records"
+    zh-CN: "%{n} 条记录"
+  back:
+    en: "Keep the previous folder. To roll back, undo newer system changes first, remove Explorer entries, quit Sill, then start the previous copy."
+    zh-CN: "请保留旧版本目录。回退时先撤销新版的系统改动、移除新增右键菜单，然后退出 Sill，运行旧版。"
+  group0:
+    en: "Home and updates"
+    zh-CN: "首页与更新"
+  group1:
+    en: "Tray and shortcuts"
+    zh-CN: "托盘与快捷键"
+  group2:
+    en: "Control center order"
+    zh-CN: "快控排列"
+  group3:
+    en: "Layout slots"
+    zh-CN: "旧布局槽位"
+  group4:
+    en: "Layout library"
+    zh-CN: "布局库"
+  group5:
+    en: "Scenes"
+    zh-CN: "场景"
+  group6:
+    en: "Device rules"
+    zh-CN: "设备规则"
+  group7:
+    en: "Application and time rules"
+    zh-CN: "应用与时间规则"
+
+desk:
+  tools:
+    en: "Your tools"
+    zh-CN: "常用工具"
+  custom:
+    en: "Customize"
+    zh-CN: "自定义"
+  finish:
+    en: "Done"
+    zh-CN: "完成"
+  tip:
+    en: "Choose tools below. Move a favorite up with ↑. Search can also pin individual settings."
+    zh-CN: "在下方选择工具。点击 ↑ 调整收藏顺序。搜索时也可收藏单项设置。"
+  work:
+    en: "Arrange windows"
+    zh-CN: "整理窗口"
+  work_hint:
+    en: "Place apps on your displays"
+    zh-CN: "跨屏摆放常用窗口"
+  files:
+    en: "Organize files"
+    zh-CN: "整理文件"
+  files_hint:
+    en: "Space, duplicates and names"
+    zh-CN: "空间、重复项与命名"
+  return:
+    en: "Restore changes"
+    zh-CN: "恢复修改"
+  return_hint:
+    en: "Backups and undo options"
+    zh-CN: "查看备份和撤销入口"
+  moves:
+    en: "Review before applying · Undo in Restore center"
+    zh-CN: "应用前可预览，撤销请前往恢复中心"
+  latest:
+    en: "Quick access"
+    zh-CN: "快捷入口"
+  here:
+    en: "Open Restore center"
+    zh-CN: "打开恢复中心"
+  rules:
+    en: "Review automation"
+    zh-CN: "查看联动建议"

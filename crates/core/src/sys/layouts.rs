@@ -404,6 +404,15 @@ mod tests {
         let m = &plan.moves[0];
         assert!(!m.before.frame.visible(&panel.desktop.screens));
         assert_eq!(m.before.identity.pid, child.0.id());
+        // Exercise the real topmost flag only on our own isolated fixture.
+        let id = &m.before.identity;
+        let pin = crate::sys::controls::set;
+        assert_eq!(crate::sys::controls::pinned(id), Some(false));
+        pin(id, true)?;
+        assert_eq!(crate::sys::controls::pinned(id), Some(true));
+        assert!(pin(id, true).is_err());
+        pin(id, false)?;
+        assert_eq!(crate::sys::controls::pinned(id), Some(false));
         assert!(
             panel
                 .selected(Action::Rescue(0), &[m.before.identity.hwnd])

@@ -26,6 +26,7 @@ use crate::pages::open_warning::{self, OpenWarningPage};
 use crate::pages::personalization::{self, PersonalizationPage};
 use crate::pages::profiles::{self, ProfilesPage};
 use crate::pages::quick::{self, QuickPage};
+use crate::pages::recovery::{self, RecoveryPage};
 use crate::pages::scenes::{self, ScenesPage};
 use crate::pages::startup::{self, StartupPage};
 use crate::pages::studio::{self, StudioPage};
@@ -40,6 +41,7 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub recovery: recovery::Tool,
     pub batch: batch::Tool,
     pub clipboard: clipboard::Tool,
     pub control: control::Tool,
@@ -63,6 +65,7 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        recovery: recovery::Tool::WINDOWS,
         batch: batch::Tool::WINDOWS,
         clipboard: clipboard::Tool::WINDOWS,
         control: control::Tool::WINDOWS,
@@ -86,6 +89,7 @@ impl Tools {
 }
 
 pub struct Shell {
+    recovery: Entity<RecoveryPage>,
     batch: Entity<BatchPage>,
     clipboard: Entity<ClipboardPage>,
     tools: Tools,
@@ -176,6 +180,18 @@ impl Shell {
         if page == Page::Batch {
             batch.update(cx, |v, cx| v.read(window, cx));
         }
+        let recovery = cx.new(|_| RecoveryPage::new(tools.recovery));
+        cx.subscribe_in(&recovery, window, |this, _, event: &recovery::Go, w, cx| {
+            if event.0 == Page::Quick {
+                this.panel(w, cx);
+            } else {
+                this.open(event.0, w, cx);
+            }
+        })
+        .detach();
+        if page == Page::Recovery {
+            recovery.update(cx, |v, cx| v.read(window, cx));
+        }
         let audio = cx.new(|_| AudioPage::new(tools.audio));
         if page == Page::Audio {
             audio.update(cx, |v, cx| v.read(window, cx));
@@ -193,7 +209,7 @@ impl Shell {
             scenes.update(cx, |v, cx| v.read(window, cx));
         }
         let quick = cx.new(|_| QuickPage::new(tools.quick));
-        quick.update(cx, |v, cx| v.read(window, cx));
+        quick.update(cx, |v, cx| v.init(page == Page::Quick, window, cx));
         cx.subscribe_in(&quick, window, |this, _, event: &quick::Open, w, cx| {
             if event.0 == Page::Quick {
                 this.panel(w, cx);
@@ -258,6 +274,7 @@ impl Shell {
         .detach();
         let view = Self {
             page,
+            recovery,
             batch,
             clipboard,
             tools,
@@ -391,6 +408,7 @@ impl Shell {
                 Page::Studio => self.studio.update(cx, |v, cx| v.read(window, cx)),
                 Page::Clipboard => self.clipboard.update(cx, |v, cx| v.read(window, cx)),
                 Page::Batch => self.batch.update(cx, |v, cx| v.read(window, cx)),
+                Page::Recovery => self.recovery.update(cx, |v, cx| v.read(window, cx)),
                 Page::Home => self.home.update(cx, |v, cx| v.read(window, cx)),
                 Page::Advanced => self.advanced.update(cx, |v, cx| v.read(window, cx)),
                 Page::Quiet => self.quiet.update(cx, |v, cx| v.read(window, cx)),
@@ -509,6 +527,16 @@ impl Shell {
                     )
                 },
             )
+            .when(self.page != Page::Recovery, |bar| {
+                bar.push_right(
+                    Button::new("restore-center")
+                        .small()
+                        .ghost()
+                        .icon(IconName::Undo)
+                        .tooltip(app_text!("desk.here"))
+                        .on_click(cx.listener(|this, _, w, cx| this.open(Page::Recovery, w, cx))),
+                )
+            })
             .push_right(
                 Button::new("quick-open")
                     .ghost()
@@ -585,6 +613,7 @@ impl Shell {
             Page::Studio => self.studio.clone().into_any_element(),
             Page::Clipboard => self.clipboard.clone().into_any_element(),
             Page::Batch => self.batch.clone().into_any_element(),
+            Page::Recovery => self.recovery.clone().into_any_element(),
             Page::Home => self.home.clone().into_any_element(),
             Page::Advanced => self.advanced.clone().into_any_element(),
             Page::Quiet => self.quiet.clone().into_any_element(),
@@ -786,6 +815,7 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        recovery: crate::pages::recovery::Tool::TEST,
         batch: crate::pages::batch::Tool::TEST,
         clipboard: crate::pages::clipboard::Tool::TEST,
         control: crate::pages::control::Tool::TEST,
@@ -1533,6 +1563,17 @@ mod tests {
         click("scene-back", cx);
         click("scene-delete-0", cx);
         click("confirm-no", cx);
+    }
+    #[gpui_kit::test]
+    async fn cancel_checkpoint_keeps_preferences_and_navigates_to_undo(cx: &mut TestAppContext) {
+        let (window, shell) = open(cx).await;
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_bottom()
+        });
+        for id in ["neo-settings-nav-recovery", "save", "confirm-no", "layouts"] {
+            step(window, cx, |w, cx| w.click(id, cx));
+        }
+        assert_eq!(cx.update(|cx| shell.read(cx).page), Page::Layouts);
     }
     #[gpui_kit::test]
     async fn folder_reports_run_only_with_explicit_input(cx: &mut TestAppContext) {

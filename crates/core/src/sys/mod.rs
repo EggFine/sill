@@ -13,6 +13,7 @@ pub mod preferences;
 pub mod process;
 pub mod program;
 pub mod registry;
+pub mod rules;
 pub mod shell;
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE};

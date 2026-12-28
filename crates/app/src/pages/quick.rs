@@ -79,6 +79,8 @@ pub struct QuickPage {
     prefs: Preferences,
     fields: Vec<Entity<InputState>>,
     want_tray: bool,
+    ready: bool,
+    requested: bool,
     tray: Option<TrayHost>,
     tray_task: Option<Task<()>>,
     listener: Option<Listener>,
@@ -95,6 +97,8 @@ impl QuickPage {
             prefs: Preferences::default(),
             fields: vec![],
             want_tray: false,
+            ready: false,
+            requested: false,
             tray: None,
             tray_task: None,
             listener: None,
@@ -104,24 +108,15 @@ impl QuickPage {
             saved: false,
         }
     }
-    pub fn read(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.loading.is_some() || !self.fields.is_empty() {
-            return;
-        }
-        let read = self.tool.read;
-        self.loading = Some(in_background(w, cx, read, |this, result, w, cx| {
-            this.loading = None;
-            let prefs = result.unwrap_or_else(|e| {
-                this.error = Some(format!("{e:#}").into());
-                Preferences::default()
-            });
-            this.want_tray = prefs.tray;
-            this.fields = prefs
+    fn fields(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.ready && self.fields.is_empty() {
+            self.fields = self
+                .prefs
                 .keys
                 .iter()
                 .map(|s| cx.new(|cx| InputState::new(w, cx).default_value(s.clone())))
                 .collect();
-            for field in &this.fields {
+            for field in &self.fields {
                 cx.subscribe(
                     field,
                     |this, _, event: &gpui_kit::base::input::InputEvent, cx| {
@@ -133,10 +128,34 @@ impl QuickPage {
                 )
                 .detach();
             }
+        }
+    }
+    pub fn read(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.requested = true;
+        self.fields(w, cx);
+        cx.notify();
+    }
+    pub fn init(&mut self, visible: bool, w: &mut Window, cx: &mut Context<Self>) {
+        self.requested = visible;
+        if self.loading.is_some() || !self.fields.is_empty() {
+            return;
+        }
+        let read = self.tool.read;
+        self.loading = Some(in_background(w, cx, read, |this, result, w, cx| {
+            this.loading = None;
+            let prefs = result.unwrap_or_else(|e| {
+                this.error = Some(format!("{e:#}").into());
+                Preferences::default()
+            });
+            this.want_tray = prefs.tray;
             if let Err(e) = this.bind(&prefs, w, cx) {
                 this.error = Some(format!("{e:#}").into());
             }
             this.prefs = prefs;
+            this.ready = true;
+            if this.requested {
+                this.fields(w, cx);
+            }
             this.sync_tray(w, cx);
         }));
     }

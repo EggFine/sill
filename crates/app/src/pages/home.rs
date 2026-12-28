@@ -102,6 +102,7 @@ fn links() -> Vec<Link> {
 }
 fn matches_query(link: &Link, query: &str) -> bool {
     let extra = match link.key {
+        "recovery" => "还原 备份 快照 回退 撤销 迁移 restore undo recovery backup migration",
         "batch" => {
             "重复 文件 整理 文件夹 空间 批量重命名 正则 rename batch regex duplicate size disk folder"
         }
@@ -110,7 +111,7 @@ fn matches_query(link: &Link, query: &str) -> bool {
         "scenes" => "模式 场景 一键 办公 游戏 影音 设备联动 work office game movie profile",
         "quick" => "快捷键 托盘 快捷操作 快速面板 快捷面板 hotkey shortcut tray",
         "automation" => {
-            "设备联动 自动化 扩展坞 建议 推荐 显示器 耳机 自动切换 automation dock devices suggestions"
+            "设备联动 自动化 规则 时间 时段 应用 扩展坞 time schedule app rules 建议 推荐 显示器 耳机 自动切换 automation dock devices suggestions"
         }
         "about" => "版本 软件更新 升级 自动更新 version release update download",
         "files" => {
@@ -149,6 +150,7 @@ pub struct HomePage {
     data: Dashboard,
     busy: bool,
     task: Option<Task<()>>,
+    editing: bool,
     expanded: bool,
     chinese: bool,
 }
@@ -177,6 +179,7 @@ impl HomePage {
             data: Dashboard::default(),
             busy: false,
             task: None,
+            editing: false,
             expanded: false,
             chinese: neo_i18n::is_zh(),
         }
@@ -235,6 +238,27 @@ impl HomePage {
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(route.clone()))),
             )
             .child(div().flex_1())
+            .when(pinned && self.editing, |row| {
+                row.child(
+                    Button::new(SharedString::from(format!("home-up-{key}")))
+                        .ghost()
+                        .small()
+                        .label("↑")
+                        .tooltip(app_text!("control.raise"))
+                        .disabled(
+                            self.busy
+                                || self
+                                    .data
+                                    .settings
+                                    .favorites
+                                    .first()
+                                    .is_some_and(|s| s == key),
+                        )
+                        .on_click(cx.listener(move |this, _, w, cx| {
+                            this.run(Some(Command::Raise(key.into())), w, cx)
+                        })),
+                )
+            })
             .child(
                 Button::new(SharedString::from(format!("home-pin-{key}")))
                     .ghost()
@@ -401,11 +425,87 @@ impl Render for HomePage {
         for err in &self.data.errors {
             body = body.child(div().text_sm().child(err.clone()));
         }
-        body = body.child(self.check(cx));
         let keys = &self.data.settings.favorites;
+        let heading = h_flex()
+            .gap_2()
+            .justify_between()
+            .child(div().font_semibold().child(app_text!("desk.tools")))
+            .child(
+                Button::new("edit-favorites")
+                    .small()
+                    .outline()
+                    .label(if self.editing {
+                        app_text!("desk.finish")
+                    } else {
+                        app_text!("desk.custom")
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.editing = !this.editing;
+                        cx.notify();
+                    })),
+            );
+        body = body.child(heading);
+        if self.editing {
+            body = body.child(
+                div()
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(app_text!("desk.tip")),
+            );
+            let mut card = inset(cx).w_full().flex().flex_col().gap_1();
+            for key in keys {
+                if let Some(link) = catalog.iter().find(|l| l.key == key) {
+                    card = card.child(self.entry(link, cx));
+                }
+            }
+            for link in catalog
+                .iter()
+                .filter(|l| l.key == l.route.page.id() && !keys.iter().any(|k| k == l.key))
+            {
+                card = card.child(self.entry(link, cx));
+            }
+            return body.child(card);
+        }
         if keys.is_empty() {
+            let mut grid = h_flex().gap_2().w_full().items_stretch().flex_wrap();
+            for (key, p) in [
+                ("work", Page::Studio),
+                ("files", Page::Batch),
+                ("return", Page::Recovery),
+            ] {
+                let card = inset(cx)
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w(rems(10.))
+                    .items_start()
+                    .gap_1()
+                    .child(
+                        Button::new(SharedString::from(format!("home-card-{key}")))
+                            .small()
+                            .ghost()
+                            .icon(p.icon())
+                            .label(app_text!(&format!("desk.{key}")))
+                            .on_click(cx.listener(move |_, _, _, cx| cx.emit(Route::new(p)))),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .px_2()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(app_text!(&format!("desk.{key}_hint"))),
+                    );
+                grid = grid.child(card);
+            }
+            body = body.child(grid);
             let mut shortcuts = h_flex().w_full().gap_2().flex_wrap();
-            for p in [Page::Quiet, Page::Startup, Page::Advanced, Page::Changes] {
+            for p in [
+                Page::Quiet,
+                Page::Startup,
+                Page::Audio,
+                Page::Scenes,
+                Page::Clipboard,
+            ] {
                 shortcuts = shortcuts.child(
                     Button::new(SharedString::from(format!("quick-{}", p.id())))
                         .outline()
@@ -415,26 +515,24 @@ impl Render for HomePage {
                         .on_click(cx.listener(move |_, _, _, cx| cx.emit(Route::new(p)))),
                 );
             }
-            body = body.child(shortcuts).child(
-                div()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(app_text!("home.hint")),
-            );
+            body = body.child(shortcuts);
         } else {
-            let mut card = inset(cx)
-                .w_full()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(div().font_semibold().child(app_text!("home.favorites")));
+            let mut grid = h_flex().flex_wrap().gap_2().w_full();
             for key in keys {
                 if let Some(link) = catalog.iter().find(|l| l.key == key) {
-                    card = card.child(self.entry(link, cx));
+                    let route = link.route.clone();
+                    grid = grid.child(
+                        Button::new(SharedString::from(format!("home-go-{key}")))
+                            .outline()
+                            .icon(route.page.icon())
+                            .label(link.title.clone())
+                            .on_click(cx.listener(move |_, _, _, cx| cx.emit(route.clone()))),
+                    );
                 }
             }
-            body = body.child(card);
+            body = body.child(grid);
         }
+        body = body.child(self.check(cx));
         let mut history = v_flex().w_full().gap_2();
         let mut heading = h_flex().w_full().gap_2().child(
             div()
