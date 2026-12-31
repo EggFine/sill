@@ -15,7 +15,9 @@ use crate::pages::changes::{self, ChangesPage};
 use crate::pages::context_menu::{self, ContextMenuPage};
 use crate::pages::folders::{self, FoldersPage};
 use crate::pages::open_warning::{self, OpenWarningPage};
+use crate::pages::personalization::{self, PersonalizationPage};
 use crate::{APP_NAME, app_icon, app_text};
+use sill_core::personalization::Group;
 
 const SIDEBAR_WIDTH: Rems = Rems(13.);
 /// How wide a page's column grows at most.
@@ -25,6 +27,7 @@ const PAGE_WIDTH: Rems = Rems(48.);
 #[derive(Clone, Copy)]
 pub struct Tools {
     pub folders: folders::Tool,
+    pub personalization: personalization::Tool,
     pub changes: changes::Tool,
     pub context_menu: context_menu::Tool,
     pub open_warning: open_warning::Tool,
@@ -33,6 +36,7 @@ pub struct Tools {
 impl Tools {
     pub const WINDOWS: Tools = Tools {
         folders: folders::Tool::WINDOWS,
+        personalization: personalization::Tool::WINDOWS,
         changes: changes::Tool::WINDOWS,
         context_menu: context_menu::Tool::WINDOWS,
         open_warning: open_warning::Tool::WINDOWS,
@@ -42,6 +46,7 @@ impl Tools {
 pub struct Shell {
     page: Page,
     folders: Entity<FoldersPage>,
+    personalization: Entity<PersonalizationPage>,
     changes: Entity<ChangesPage>,
     context_menu: Entity<ContextMenuPage>,
     open_warning: Entity<OpenWarningPage>,
@@ -52,15 +57,26 @@ pub struct Shell {
 }
 
 impl Shell {
-    pub fn new(page: Page, tools: Tools, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        page: Page,
+        group: Group,
+        tools: Tools,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
+        let personalization =
+            cx.new(|cx| PersonalizationPage::new(group, tools.personalization, window, cx));
+        cx.observe(&personalization, |_, _, cx| cx.notify())
+            .detach();
         let changes = cx.new(|cx| ChangesPage::new(tools.changes, window, cx));
         if page == Page::Changes {
             changes.update(cx, |view, cx| view.read(window, cx));
         }
         Self {
             page,
+            personalization,
             folders: cx.new(|cx| FoldersPage::new(tools.folders, window, cx)),
             changes,
             context_menu: cx.new(|cx| ContextMenuPage::new(tools.context_menu, window, cx)),
@@ -77,6 +93,9 @@ impl Shell {
             // A change or restore on another page may have invalidated
             // this page's snapshot without the window losing focus.
             match page {
+                Page::Personalization => self
+                    .personalization
+                    .update(cx, |view, cx| view.read(window, cx)),
                 Page::Changes => self.changes.update(cx, |view, cx| view.read(window, cx)),
                 Page::Folders => self.folders.update(cx, |view, cx| view.read(window, cx)),
                 Page::ContextMenu => self
@@ -156,7 +175,9 @@ impl Shell {
         let items = Page::ALL
             .into_iter()
             .map(|page| {
-                NavItem::new(page.id(), page.icon(), page.title()).active(page == self.page)
+                NavItem::new(page.id(), page.icon(), page.title())
+                    .active(page == self.page)
+                    .dirty(page == Page::Personalization && self.personalization.read(cx).pending())
             })
             .collect();
         Sidebar::new(&self.nav_scroll)
@@ -171,6 +192,11 @@ impl Shell {
 
     fn render_page(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let page = self.page;
+        let actions = if page == Page::Personalization {
+            self.personalization.update(cx, |view, cx| view.actions(cx))
+        } else {
+            None
+        };
         let theme = cx.theme();
         let header = v_flex()
             .gap_1()
@@ -182,6 +208,7 @@ impl Shell {
                     .child(page.summary()),
             );
         let body = match page {
+            Page::Personalization => self.personalization.clone().into_any_element(),
             Page::Folders => self.folders.clone().into_any_element(),
             Page::Changes => self.changes.clone().into_any_element(),
             Page::ContextMenu => self.context_menu.clone().into_any_element(),
@@ -191,7 +218,7 @@ impl Shell {
                 .into_any_element(),
         };
         let order = Page::ALL.iter().position(|each| *each == page).unwrap_or(0) as isize;
-        div()
+        v_flex()
             .id("page")
             .flex_1()
             .min_w_0()
@@ -201,27 +228,43 @@ impl Shell {
             .border_t_1()
             .border_l_1()
             .border_color(theme.border)
-            .smooth_y_scrollbar_with(&self.page_scroll)
             .child(
-                MotionStage::new("page-stage", page.id())
-                    .direction(MotionDirection::Vertical)
-                    .duration(SLOW)
-                    .order(order)
+                div()
+                    .id("page-scroll")
+                    .flex_1()
+                    .min_h_0()
                     .w_full()
+                    .smooth_y_scrollbar_with(&self.page_scroll)
                     .child(
-                        h_flex().w_full().justify_center().child(
-                            v_flex()
-                                .w_full()
-                                .max_w(PAGE_WIDTH)
-                                .px_8()
-                                .pt_7()
-                                .pb_12()
-                                .gap_6()
-                                .child(header)
-                                .child(body),
-                        ),
+                        MotionStage::new("page-stage", page.id())
+                            .direction(MotionDirection::Vertical)
+                            .duration(SLOW)
+                            .order(order)
+                            .w_full()
+                            .child(
+                                h_flex().w_full().justify_center().child(
+                                    v_flex()
+                                        .w_full()
+                                        .max_w(PAGE_WIDTH)
+                                        .px_8()
+                                        .pt_7()
+                                        .pb_6()
+                                        .gap_6()
+                                        .child(header)
+                                        .child(body),
+                                ),
+                            ),
                     ),
             )
+            .children(actions.map(|actions| {
+                h_flex()
+                    .w_full()
+                    .flex_shrink_0()
+                    .border_t_1()
+                    .border_color(theme.border)
+                    .justify_center()
+                    .child(actions.w_full().max_w(PAGE_WIDTH).px_8().py_3())
+            }))
     }
 }
 
@@ -281,9 +324,12 @@ mod tests {
 
     use super::{Shell, Tools};
     use crate::nav::Page;
-    use crate::pages::{changes, context_menu, folders, open_warning};
+    use crate::pages::{changes, context_menu, folders, open_warning, personalization};
     use sill_core::changes::{Change, Id, State};
     use sill_core::folders::Setting;
+    use sill_core::personalization::{
+        Access, Applied, Group, Setting as Personal, Status as Preference,
+    };
 
     /// A Windows of the tests' own: nothing here reaches the real one.
     struct Fake {
@@ -294,12 +340,13 @@ mod tests {
         asks: bool,
         pending: bool,
         edits: Vec<Setting>,
+        preferences: Vec<(Personal, State)>,
     }
 
     thread_local! {
         // Background work runs on the test's own thread.
         static FAKE: RefCell<Fake> = const {
-            RefCell::new(Fake { style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new() })
+            RefCell::new(Fake { style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
         };
     }
 
@@ -307,7 +354,51 @@ mod tests {
         FAKE.with_borrow_mut(with)
     }
 
+    fn initial(s: Personal) -> State {
+        match s {
+            Personal::Alignment => State::Center,
+            Personal::Search => State::Icon,
+            Personal::SystemTheme | Personal::AppsTheme => State::Light,
+            Personal::RecycleBin
+            | Personal::TaskView
+            | Personal::Transparency
+            | Personal::Animation
+            | Personal::Acceleration => State::On,
+            _ => State::Off,
+        }
+    }
+
     const TOOLS: Tools = Tools {
+        personalization: personalization::Tool {
+            read: |s| {
+                let value = fake(|f| {
+                    f.preferences
+                        .iter()
+                        .find(|(setting, _)| *setting == s)
+                        .map(|(_, v)| *v)
+                });
+                Ok(Preference {
+                    value: value.unwrap_or_else(|| initial(s)),
+                    access: if fake(|f| f.breaks) && s == Personal::Computer {
+                        Access::Managed
+                    } else {
+                        Access::Ready
+                    },
+                })
+            },
+            apply: |edits| {
+                fake(|f| {
+                    edits
+                        .iter()
+                        .map(|e| {
+                            f.preferences.retain(|(s, _)| *s != e.setting);
+                            f.preferences.push((e.setting, e.after));
+                            (e.setting, Applied::Done)
+                        })
+                        .collect()
+                })
+            },
+        },
         folders: folders::Tool {
             read: |s| Ok(Some(fake(|f| f.edits.contains(&s)))),
             set: |s, on| {
@@ -333,6 +424,12 @@ mod tests {
                             current: State::On,
                             conflict: false,
                         })
+                        .chain(f.preferences.iter().map(|&(s, current)| Change {
+                            id: Id::Personal(s),
+                            before: initial(s),
+                            current,
+                            conflict: false,
+                        }))
                         .collect(),
                     restart_pending: f.pending,
                 })
@@ -340,7 +437,9 @@ mod tests {
             restore: |items| {
                 fake(|f| {
                     f.edits
-                        .retain(|s| !items.iter().any(|i| i.id == Id::Folder(*s)))
+                        .retain(|s| !items.iter().any(|i| i.id == Id::Folder(*s)));
+                    f.preferences
+                        .retain(|(s, _)| !items.iter().any(|i| i.id == Id::Personal(*s)))
                 });
                 items
                     .iter()
@@ -424,7 +523,7 @@ mod tests {
         let (window, shell) = cx
             .update(|cx| {
                 gpui_kit::open_window(options, cx, |window, cx| {
-                    cx.new(|cx| Shell::new(Page::ContextMenu, TOOLS, window, cx))
+                    cx.new(|cx| Shell::new(Page::ContextMenu, Group::Desktop, TOOLS, window, cx))
                 })
             })
             .await
@@ -597,5 +696,118 @@ mod tests {
         step(window, cx, |window, _| {
             assert_eq!(window.find("extensions").checked(), Some(false));
         });
+    }
+
+    fn choose_group(window: &mut Window, group: &'static str, cx: &mut App) {
+        use gpui_kit::{ElementId, SharedString};
+        window.click(
+            ElementId::from((
+                ElementId::from("personal-groups"),
+                SharedString::new_static(group),
+            )),
+            cx,
+        );
+    }
+
+    #[gpui_kit::test]
+    async fn pending_edits_cross_groups_and_only_apply_after_review(cx: &mut TestAppContext) {
+        let (window, shell) = open(cx).await;
+        let click = |id: &'static str, cx: &mut TestAppContext| {
+            step(window, cx, |window, cx| window.click(id, cx));
+        };
+        click("neo-settings-nav-personalization", cx);
+        click("desktop-pc", cx);
+        click("recycle-bin", cx);
+        step(window, cx, |window, cx| choose_group(window, "1", cx));
+        click("task-view", cx);
+        click("neo-settings-nav-folders", cx);
+        click("neo-settings-nav-personalization", cx);
+        click("personal-review", cx);
+        click("remove-recycle-bin", cx);
+        click("personal-back", cx);
+        assert!(fake(|f| f.preferences.is_empty()));
+        click("personal-review", cx);
+        click("personal-apply", cx);
+        assert_eq!(
+            fake(|f| f.preferences.clone()),
+            [
+                (Personal::Computer, State::On),
+                (Personal::TaskView, State::Off)
+            ]
+        );
+        cx.update(|cx| assert!(!shell.read(cx).personalization.read(cx).pending()));
+    }
+
+    #[gpui_kit::test]
+    async fn changing_back_or_discarding_a_draft_never_writes(cx: &mut TestAppContext) {
+        let (window, _) = open(cx).await;
+        let click = |id: &'static str, cx: &mut TestAppContext| {
+            step(window, cx, |window, cx| window.click(id, cx));
+        };
+        click("neo-settings-nav-personalization", cx);
+        click("network", cx);
+        click("network", cx);
+        step(window, cx, |window, cx| {
+            assert!(window.try_find("personal-review").is_none());
+            choose_group(window, "2", cx);
+        });
+        click("animation", cx);
+        step(window, cx, |window, cx| choose_group(window, "3", cx));
+        click("acceleration", cx);
+        click("personal-discard", cx);
+        step(window, cx, |window, _| {
+            assert_eq!(window.find("acceleration").checked(), Some(true))
+        });
+        assert!(fake(|f| f.preferences.is_empty()));
+    }
+
+    #[gpui_kit::test]
+    async fn newly_managed_preferences_block_stale_reviews(cx: &mut TestAppContext) {
+        let (window, shell) = open(cx).await;
+        let click = |id: &'static str, cx: &mut TestAppContext| {
+            step(window, cx, |window, cx| window.click(id, cx));
+        };
+        click("neo-settings-nav-personalization", cx);
+        click("desktop-pc", cx);
+        click("neo-settings-nav-folders", cx);
+        fake(|f| f.breaks = true);
+        click("neo-settings-nav-personalization", cx);
+        step(window, cx, |window, _| {
+            assert!(window.try_find("desktop-pc").is_none())
+        });
+        click("personal-review", cx);
+        click("personal-apply", cx);
+        assert!(fake(|f| f.preferences.is_empty()));
+        click("remove-desktop-pc", cx);
+        cx.update(|cx| assert!(!shell.read(cx).personalization.read(cx).pending()));
+    }
+
+    #[gpui_kit::test]
+    async fn search_choice_can_be_reviewed_and_restored_from_my_changes(cx: &mut TestAppContext) {
+        use gpui_kit::{ElementId, SharedString};
+        let (window, _) = open(cx).await;
+        let click = |id: &'static str, cx: &mut TestAppContext| {
+            step(window, cx, |window, cx| window.click(id, cx));
+        };
+        click("neo-settings-nav-personalization", cx);
+        step(window, cx, |window, cx| choose_group(window, "1", cx));
+        step(window, cx, |window, cx| {
+            window.click((ElementId::from("search"), "select-face"), cx)
+        });
+        step(window, cx, |_, _| {});
+        let list = ElementId::from((ElementId::from("search"), "select-list"));
+        step(window, cx, |window, cx| {
+            window.click((list, SharedString::from("option-3")), cx)
+        });
+        click("personal-review", cx);
+        assert!(fake(|f| f.preferences.is_empty()));
+        click("personal-apply", cx);
+        assert_eq!(
+            fake(|f| f.preferences.clone()),
+            [(Personal::Search, State::Label)]
+        );
+        click("neo-settings-nav-changes", cx);
+        click("restore-search", cx);
+        assert!(fake(|f| f.preferences.is_empty()));
     }
 }

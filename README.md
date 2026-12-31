@@ -10,6 +10,7 @@
 
 | 页面 | 功能 |
 | --- | --- |
+| 个性化 | 桌面图标、任务栏、系统及应用外观、鼠标加速，共 14 项设置 |
 | 资源管理器 | 显示文件扩展名、显示隐藏文件、默认打开「此电脑」、在主页显示最近使用的文件 |
 | 右键菜单 | 切换 Windows 11 新菜单和经典菜单，显示生效范围，按需重启资源管理器 |
 | 打开文件警告 | 显示下载程序的询问状态，区分部分生效和系统策略管理 |
@@ -17,6 +18,21 @@
 
 > [!WARNING]
 > 建议保留 Windows 的打开文件警告。跳过警告会让来自未知发布者的 .exe、.msi、.bat 和 .cmd 文件也能直接运行。界面会要求额外确认，系统策略管理的选项不可更改。
+
+## 个性化
+
+在「个性化」里跨分组选择设置，点击「查看待应用的修改」，逐项核对原值和目标值。可以单独移除、返回编辑或全部取消。只有点击「应用修改」后才会写入当前账户。待应用的选择仅在本次会话中保留。其他页面的开关仍按原来的方式生效。
+
+| 分组 | 支持的选项 |
+| --- | --- |
+| 桌面 | 此电脑、回收站、用户的文件、网络、控制面板。隐藏图标不会删除文件 |
+| 任务栏 | 左侧或居中对齐、搜索显示方式、小组件、任务视图 |
+| 外观 | 系统和应用分别切换深浅模式、透明效果、窗口最小化和最大化动画 |
+| 鼠标 | 提高指针精确度（鼠标加速）。保留两个加速阈值，不修改指针速度 |
+
+- 暂不支持 Windows Server 和旧版 Windows 的任务栏选项。搜索的四种显示方式需要 Windows 11 版本 22621.1344 或更高。部分变更需要刷新桌面，或在注销并重新登录后才能看到。Sill 不会为此自动重启资源管理器。
+- 已识别的策略限制、未知设置值或备份冲突会阻止写入。系统也可能拒绝普通账户写入个别项目，例如某些版本的小组件开关。应用前会核对整组选择。写入途中如有失败，Sill 会停止，列出逐项结果，保留已完成项目的备份。
+- 通过「我的修改」还原首次修改前的状态。反复修改同一项不会覆盖原值，包括原来不存在的注册表值和鼠标的加速级别。
 
 ## 生效与还原
 
@@ -27,11 +43,18 @@
 
 ## 命令行
 
-在解压目录的 PowerShell 中运行以下命令。前两条仅读取状态，其余命令是可单独使用的示例。
+在解压目录的 PowerShell 中运行以下命令。前三条仅读取状态，其余命令是可单独使用的示例。
 
 ```powershell
 .\sill-cli.exe status
 .\sill-cli.exe changes
+.\sill-cli.exe personalize
+.\sill-cli.exe personalize desktop-pc on
+.\sill-cli.exe personalize alignment left
+.\sill-cli.exe personalize search icon
+.\sill-cli.exe personalize apps-theme dark
+.\sill-cli.exe personalize acceleration off
+.\sill-cli.exe restore desktop-pc
 .\sill-cli.exe folders extensions on
 .\sill-cli.exe folders hidden on
 .\sill-cli.exe folders this-pc on
@@ -39,6 +62,8 @@
 .\sill-cli.exe restore extensions
 .\sill-cli.exe restore all --confirm
 ```
+
+`personalize` 列出设置 ID、当前值、可选值和限制。加上 ID 和可选值后会立即应用单项设置。
 
 `folders` 支持 `on`、`off` 和 `restore`。单项还原使用 `changes` 所列的 ID。完整选项见 `sill-cli.exe --help`。退出码 0 表示操作完成，1 表示失败，2 表示参数错误，3 表示取消管理员授权。
 
@@ -48,6 +73,7 @@
 
 ```powershell
 cargo run -p sill
+cargo run -p sill -- --page=personalization --group=taskbar
 cargo run -p sill -- --lang=en --dark --page=folders
 cargo run -p sill -- --lang=zh-CN --light --page=changes
 cargo run -p sill-cli -- status
@@ -57,7 +83,17 @@ cargo test --workspace --locked
 cargo build --workspace --profile dist --locked
 ```
 
-核心库在 [crates/core](crates/core)，每个工具独立检测、应用、还原，不依赖界面。[桌面程序](crates/app) 与 [命令行](crates/cli) 共用核心库。测试使用模拟工具和 HKCU\Software\SillTest 下的临时键。发布构建在 target/dist 目录。
+核心库在 [crates/core](crates/core)，每个工具独立检测、应用、还原，不依赖界面。[桌面程序](crates/app) 与 [命令行](crates/cli) 共用核心库。测试使用模拟工具和 HKCU\Software\SillTest 下的临时键。CI 在 Windows Server 上构建 x64 便携包，在 Windows 11 ARM64 上运行核心库测试，并通过系统的 x64 兼容支持检查同一个便携包。发布构建在 target/dist 目录。
+
+## Windows 11 还原检查
+
+便携包附带 `check-windows11.ps1`。它校验两个程序，独立读取任务栏注册表值并与命令行的四项结果交叉核对。仅使用只读查询，不修改系统设置、不请求提权、不上传数据。以下步骤适用于允许执行该脚本的 Windows 11 测试账户。
+
+1. 在解压目录打开普通权限的 PowerShell，运行 `.\check-windows11.ps1 -Save .\before.json`。它新建一份本地记录，不覆盖已有文件。
+2. 在 Sill 中选择不同分组的设置，先取消一次，再执行 `.\check-windows11.ps1 -Compare .\before.json`。确认一致后，应用一组修改，观察实际效果。用「我的修改」只还原这次改动的条目。
+3. 保存工作，注销并重新登录同一测试账户。在同一目录用相同权限再次运行 `.\check-windows11.ps1 -Compare .\before.json`。有差异时会列出项目名，脚本不会尝试修复。也可在还原前后分别保存不同的记录来检查注销后的变化。
+
+记录包括 Windows 版本、是否具备管理员权限、14 项个性化设置及其存储值、鼠标阈值和速度、Sill 修改列表。请将文件保留在本地。比对相同仅说明这些记录一致，仍需观察实际桌面、任务栏和权限弹窗。
 
 ## 发布检查
 
@@ -65,7 +101,8 @@ cargo build --workspace --profile dist --locked
 2. 在普通账户中取消一次管理员授权，核对已完成、已取消和未执行的项目。再用另一个管理员授权，确认只修改目标账户的设置。
 3. 通过 Windows 设置改动有备份的项目，核对冲突提示。在有组策略的环境中确认受管项不可修改。
 4. 用测试文件检查复制期间的重启提示，等复制结束后再确认重启，核对文件夹窗口和待重启状态。
-5. 推送与工作区版本匹配的版本标签，例如 `v0.2.0`。Windows 检查通过后，工作流生成附带 ZIP 和 SHA-256 的 Release 草稿。审核下载和说明后再发布。
+5. 在 Windows 11 测试账户中记录桌面、任务栏、系统及应用模式和鼠标初始状态。先取消一次待应用列表，再跨组应用并逐项还原，核对注销后状态。
+6. 推送与工作区版本匹配的版本标签，例如 `v0.3.0`。Windows 检查通过后，工作流生成附带 ZIP 和 SHA-256 的 Release 草稿。审核下载和说明后再发布。
 
 ## 许可证
 

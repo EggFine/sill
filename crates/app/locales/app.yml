@@ -13,6 +13,13 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  personalization:
+    title:
+      en: "Personalization"
+      zh-CN: "个性化"
+    summary:
+      en: "Choose settings for your account, then review and apply them together."
+      zh-CN: "仅影响当前账户。可在不同分组中选择，核对后一起应用。"
   folders:
     title:
       en: "File Explorer"
@@ -221,8 +228,8 @@ changes:
     en: "Current user · Admin required"
     zh-CN: "当前用户 · 需要管理员权限"
   conflict:
-    en: "Changed elsewhere"
-    zh-CN: "已被其他程序更改"
+    en: "Changed elsewhere or no longer editable"
+    zh-CN: "已被外部修改或当前不可写"
   restore:
     en: "Restore"
     zh-CN: "还原"
@@ -264,6 +271,30 @@ changes:
     zh-CN: "准备好后，前往「右键菜单」页重启资源管理器。"
 
 state:
+  left:
+    en: "Left"
+    zh-CN: "左侧"
+  center:
+    en: "Center"
+    zh-CN: "居中"
+  hidden:
+    en: "Hidden"
+    zh-CN: "隐藏"
+  icon:
+    en: "Icon only"
+    zh-CN: "仅图标"
+  box:
+    en: "Search box"
+    zh-CN: "搜索框"
+  label:
+    en: "Icon and label"
+    zh-CN: "图标和标签"
+  dark:
+    en: "Dark"
+    zh-CN: "深色"
+  light:
+    en: "Light"
+    zh-CN: "浅色"
   "on":
     en: "On"
     zh-CN: "开启"
@@ -291,3 +322,125 @@ state:
   other:
     en: "Other"
     zh-CN: "其他"
+
+personal:
+  group:
+    desktop:
+      en: "Desktop"
+      zh-CN: "桌面"
+    taskbar:
+      en: "Taskbar"
+      zh-CN: "任务栏"
+    appearance:
+      en: "Appearance"
+      zh-CN: "外观"
+    mouse:
+      en: "Mouse"
+      zh-CN: "鼠标"
+  guide:
+    desktop:
+      en: "Show these icons on your desktop. Hiding the Recycle Bin keeps its contents."
+      zh-CN: "选择要显示的桌面图标。隐藏回收站不会清空其中的文件。"
+    taskbar:
+      en: "Some Windows 11 builds need a sign-out before taskbar changes appear."
+      zh-CN: "部分 Windows 11 版本需要注销并重新登录后才能看到任务栏变化。"
+    appearance:
+      en: "Windows and apps can use different colors. Sill’s title bar controls its own theme."
+      zh-CN: "系统和应用可分别设置。标题栏的明暗按钮只切换 Sill 自身的主题。"
+    mouse:
+      en: "Pointer precision changes how far the cursor moves with the speed of your hand."
+      zh-CN: "启用后，指针移动的距离会随鼠标移动速度变化。不会调整指针速度滑块。"
+  name:
+    desktop-pc:
+      en: "This PC"
+      zh-CN: "此电脑"
+    recycle-bin:
+      en: "Recycle Bin"
+      zh-CN: "回收站"
+    user-files:
+      en: "User’s Files"
+      zh-CN: "用户的文件"
+    network:
+      en: "Network"
+      zh-CN: "网络"
+    control-panel:
+      en: "Control Panel"
+      zh-CN: "控制面板"
+    alignment:
+      en: "Taskbar alignment"
+      zh-CN: "任务栏对齐方式"
+    search:
+      en: "Search on the taskbar"
+      zh-CN: "任务栏搜索"
+    widgets:
+      en: "Widgets"
+      zh-CN: "小组件"
+    task-view:
+      en: "Task View"
+      zh-CN: "任务视图"
+    system-theme:
+      en: "Windows mode"
+      zh-CN: "系统模式"
+    apps-theme:
+      en: "App mode"
+      zh-CN: "应用模式"
+    transparency:
+      en: "Transparency effects"
+      zh-CN: "透明效果"
+    animation:
+      en: "Animate minimizing and maximizing"
+      zh-CN: "窗口最小化和最大化动画"
+    acceleration:
+      en: "Enhance pointer precision"
+      zh-CN: "提高指针精确度（鼠标加速）"
+  managed:
+    en: "Your organization manages this setting."
+    zh-CN: "此选项由系统策略管理。"
+  unsupported:
+    en: "Unavailable on this Windows build or an unrecognized value."
+    zh-CN: "当前 Windows 版本不支持此选项，或设置值无法识别。"
+  conflict:
+    en: "Changed outside Sill. Your original backup is still available."
+    zh-CN: "设置已被外部修改，原备份仍保留。"
+  icons_hidden:
+    en: "Turn on “Show desktop icons” on the desktop to change individual icons."
+    zh-CN: "请先在桌面右键菜单的「查看」中启用「显示桌面图标」。"
+  read_error:
+    en: "Couldn’t read this setting"
+    zh-CN: "无法读取此设置"
+  pending:
+    en: "Review changes (%{count})"
+    zh-CN: "查看待应用的修改（%{count}）"
+  review:
+    en: "Pending changes"
+    zh-CN: "待应用的修改"
+  notice:
+    en: "Sill backs up each original value. An error stops the remaining changes."
+    zh-CN: "Sill 会先备份每项原值。若应用失败，后续项目将停止，已完成的项目可在「我的修改」中还原。"
+  discard:
+    en: "Discard all"
+    zh-CN: "全部取消"
+  back:
+    en: "Back to editing"
+    zh-CN: "返回编辑"
+  remove:
+    en: "Remove"
+    zh-CN: "移除"
+  apply:
+    en: "Apply changes (%{count})"
+    zh-CN: "应用修改（%{count}）"
+  stale:
+    en: "A setting changed or became unavailable. Remove the affected items and choose them again."
+    zh-CN: "设置已变化或当前不可用。请移除标记的项目后重新选择。"
+  changed:
+    en: "Needs review"
+    zh-CN: "需重新选择"
+  applied:
+    en: "Applied %{count} changes. You can undo them in My changes."
+    zh-CN: "已应用 %{count} 项修改，可在「我的修改」中还原。"
+  partial:
+    en: "Applied %{done} · Failed %{failed} · Not run %{rest}"
+    zh-CN: "已应用 %{done} 项 · 失败 %{failed} 项 · 未执行 %{rest} 项"
+  done:
+    en: "Applied"
+    zh-CN: "已应用"

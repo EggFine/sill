@@ -1,6 +1,6 @@
 //! Sill: a toolbox for Windows.
 //!
-//!   sill [--lang=zh-CN|en] [--dark|--light] [--page=<id>]
+//!   sill [--lang=zh-CN|en] [--dark|--light] [--page=<id>] [--group=<id>]
 
 // A desktop app: no console window beside it.
 #![windows_subsystem = "windows"]
@@ -22,6 +22,7 @@ use neo_ui::chrome::{titlebar_options, window_options};
 
 use crate::nav::Page;
 use crate::shell::{Shell, Tools};
+use sill_core::personalization::Group;
 
 /// The product's name, the same in every language.
 pub(crate) const APP_NAME: &str = "Sill";
@@ -43,6 +44,7 @@ struct Args {
     locale: Option<String>,
     mode: Option<Mode>,
     page: Option<Page>,
+    group: Option<Group>,
 }
 
 impl Args {
@@ -53,6 +55,8 @@ impl Args {
                 args.locale = Some(lang.to_string());
             } else if let Some(id) = arg.strip_prefix("--page=") {
                 args.page = Page::from_id(id);
+            } else if let Some(id) = arg.strip_prefix("--group=") {
+                args.group = Group::ALL.into_iter().find(|g| g.id() == id);
             } else if arg == "--dark" {
                 args.mode = Some(Mode::Dark);
             } else if arg == "--light" {
@@ -89,10 +93,11 @@ fn main() -> ExitCode {
                 }),
                 ..window_options()
             };
-            let page = args.page.unwrap_or(Page::ContextMenu);
+            let page = args.page.unwrap_or(Page::Personalization);
+            let group = args.group.unwrap_or(Group::Desktop);
             // The window opens asynchronously; dropping this task would cancel it.
             let opening = gpui_kit::open_window(options, cx, move |window, cx| {
-                cx.new(|cx| Shell::new(page, Tools::WINDOWS, window, cx))
+                cx.new(|cx| Shell::new(page, group, Tools::WINDOWS, window, cx))
             });
             cx.spawn(async move |cx| {
                 if let Err(err) = opening.await {

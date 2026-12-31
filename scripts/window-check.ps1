@@ -8,33 +8,59 @@ using System.Runtime.InteropServices;
 public static class SillWindow {
     [StructLayout(LayoutKind.Sequential)]
     public struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hwnd, out Rect rect);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
 }
 '@
+# PowerShell treats even [IntPtr]::Zero as true. On a cold start the first
+# visible window may also be transient. Refresh the process after first paint
+# and check the handle still belongs to this instance before capturing it.
+function Wait-SillWindow($App, $Arguments) {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $previous = [IntPtr]::Zero
+    $rect = [SillWindow+Rect]::new()
+    [uint32] $owner = 0
+    while ($timer.Elapsed.TotalSeconds -lt 20) {
+        $App.Refresh()
+        if ($App.HasExited) { throw "Sill exited with $($App.ExitCode) before capture: $Arguments" }
+        $handle = $App.MainWindowHandle
+        if ($handle -ne [IntPtr]::Zero -and
+            [SillWindow]::GetWindowThreadProcessId($handle, [ref]$owner) -ne 0 -and
+            $owner -eq $App.Id -and
+            [SillWindow]::GetClientRect($handle, [ref]$rect) -and
+            $rect.Right -gt 0 -and $rect.Bottom -gt 0) {
+            if ($handle -eq $previous) {
+                return [pscustomobject]@{ Handle = $handle; Width = $rect.Right; Height = $rect.Bottom }
+            }
+            $previous = $handle
+            Start-Sleep -Seconds 1
+        } else {
+            $previous = [IntPtr]::Zero
+            Start-Sleep -Milliseconds 200
+        }
+    }
+    throw "No stable Sill window within 20 seconds: $Arguments"
+}
+
 $directory = New-Item -ItemType Directory -Force -Path $Output
-foreach ($page in 'folders','changes') {
+foreach ($page in 'folders','changes','desktop','taskbar','appearance','mouse') {
     foreach ($language in 'zh-CN','en') {
         foreach ($theme in 'light','dark') {
             $arguments = @("--page=$page", "--lang=$language", "--$theme")
+            if ($page -in 'desktop','taskbar','appearance','mouse') {
+                $arguments = @("--page=personalization", "--group=$page", "--lang=$language", "--$theme")
+            }
             $app = Start-Process -FilePath $Program -ArgumentList $arguments -PassThru
             try {
-                for ($i = 0; $i -lt 60 -and !$app.HasExited -and !$app.MainWindowHandle; $i++) {
-                    Start-Sleep -Milliseconds 250
-                    $app.Refresh()
-                }
-                if (!$app.MainWindowHandle) { throw "No Sill window for $arguments" }
-                Start-Sleep -Seconds 1
-                $rect = [SillWindow+Rect]::new()
-                if (![SillWindow]::GetClientRect($app.MainWindowHandle, [ref]$rect)) {
-                    throw "Cannot read Sill window bounds"
-                }
-                $image = [Drawing.Bitmap]::new($rect.Right, $rect.Bottom, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
+                Write-Host "Opening $page $language $theme"
+                $window = Wait-SillWindow $app $arguments
+                $image = [Drawing.Bitmap]::new($window.Width, $window.Height, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
                 try {
                     $graphics = [Drawing.Graphics]::FromImage($image)
                     $dc = $graphics.GetHdc()
                     try {
-                        if (![SillWindow]::PrintWindow($app.MainWindowHandle, $dc, 3)) {
+                        if (![SillWindow]::PrintWindow($window.Handle, $dc, 3)) {
                             throw "Could not capture $arguments"
                         }
                     } finally {

@@ -1,6 +1,7 @@
 //! What Sill asks of Windows itself, and the only place with `unsafe`.
 
 pub mod feature;
+pub mod preferences;
 pub mod process;
 pub mod registry;
 pub mod shell;

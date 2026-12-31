@@ -6,7 +6,7 @@ use neo_ui::settings::SettingRow;
 use sill_core::changes::{self, Change, Id, Report, ResultKind, State};
 use sill_core::context_menu::{self, Presenter, Scope};
 
-use super::{folders, in_background};
+use super::{folders, in_background, personalization};
 use crate::app_text;
 
 pub struct Status {
@@ -119,6 +119,7 @@ impl ChangesPage {
     fn label(id: Id) -> SharedString {
         match id {
             Id::Folder(s) => folders::title(s),
+            Id::Personal(s) => personalization::title(s),
             Id::Warning => app_text!("page.open_warning.title"),
             Id::Menu(presenter, _) => app_text!(
                 "changes.menu",

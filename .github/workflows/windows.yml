@@ -24,7 +24,10 @@ jobs:
       fail-fast: false
       matrix:
         task: [lint, test, portable]
-    runs-on: windows-2025
+        include:
+          - task: client-core
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner || 'windows-2025' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -40,7 +43,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
       - name: Match release tag to the workspace version
         if: matrix.task == 'portable' && startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -55,17 +58,19 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - if: matrix.task == 'test'
         run: cargo test --workspace --locked
+      - if: matrix.task == 'client-core'
+        run: cargo test -p sill-core --locked
       - if: matrix.task == 'portable'
         run: cargo build --workspace --profile dist --locked
       - name: Assemble the portable download
         if: matrix.task == 'portable'
         run: |
           New-Item -ItemType Directory -Path portable
-          Copy-Item target/dist/sill.exe,target/dist/sill-cli.exe,README.md,LICENSE portable/
+          Copy-Item target/dist/sill.exe,target/dist/sill-cli.exe,scripts/check-windows11.ps1,README.md,LICENSE portable/
           Push-Location portable
           ./sill-cli.exe --help
           if ($LASTEXITCODE -ne 0) { throw "CLI smoke test failed" }
-          Get-FileHash *.exe -Algorithm SHA256 |
+          Get-FileHash *.exe,check-windows11.ps1 -Algorithm SHA256 |
             ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
             Set-Content -Encoding ascii SHA256SUMS.txt
           Pop-Location
@@ -89,8 +94,45 @@ jobs:
           path: windows/*.png
           if-no-files-found: warn
 
-  release-draft:
+  windows-client:
     needs: windows
+    runs-on: windows-11-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: Sill-windows-x64
+          path: portable
+      - name: Check the shipped x64 tools on Windows 11
+        id: baseline
+        run: |
+          if (Test-Path 'HKCU:\Software\Sill\Backup','HKLM:\Software\Sill\Backup' | Where-Object { $_ }) {
+            throw "Expected a clean runner before the read-only check"
+          }
+          ./portable/check-windows11.ps1 -Save before.json
+          ./portable/sill-cli.exe status
+          if ($LASTEXITCODE -ne 0) { throw "CLI status failed" }
+      - name: Inspect the Windows 11 client in both languages and themes
+        timeout-minutes: 4
+        run: ./scripts/window-check.ps1 -Program ./portable/sill.exe
+      - name: Check that opening the app left settings and backups unchanged
+        if: "!cancelled() && steps.baseline.outcome == 'success'"
+        run: |
+          ./portable/check-windows11.ps1 -Compare before.json
+          if (Test-Path 'HKCU:\Software\Sill\Backup','HKLM:\Software\Sill\Backup' | Where-Object { $_ }) {
+            throw "Read-only checks created a Sill backup key"
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sill-windows-11-check
+          path: windows/*.png
+          if-no-files-found: error
+
+  release-draft:
+    needs: windows-client
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -109,7 +151,7 @@ jobs:
           cd portable
           sha256sum --check SHA256SUMS.txt
           archive="Sill-${GITHUB_REF_NAME#v}-windows-x64.zip"
-          zip -9 "$archive" sill.exe sill-cli.exe README.md LICENSE SHA256SUMS.txt
+          zip -9 "$archive" sill.exe sill-cli.exe check-windows11.ps1 README.md LICENSE SHA256SUMS.txt
           sha256sum "$archive" > "$archive.sha256"
           gh release create "$GITHUB_REF_NAME" "$archive" "$archive.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes \

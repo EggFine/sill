@@ -8,6 +8,7 @@ use anyhow::{Result, ensure};
 use sill_core::changes::{self, ResultKind, State};
 use sill_core::context_menu::{self, Presenter, Style};
 use sill_core::folders::Setting;
+use sill_core::personalization::{self, Access, Applied, Edit, Setting as Personal};
 use sill_core::{Outcome, explorer, open_warning};
 
 const USAGE: &str = "\
@@ -16,6 +17,8 @@ Usage: sill-cli <command>
 Commands:
   status                         Show the current settings without writing
   folders <name> on|off|restore  Set extensions, hidden, this-pc or recent
+  personalize                    List per-user preferences and their choices
+  personalize <name> <choice>    Apply one preference (use restore <name> to undo)
   changes                        List Sill backups with their IDs
   restore <id>                   Restore a single unchanged entry
   restore all --confirm          Restore all unchanged entries, skipping conflicts
@@ -38,6 +41,13 @@ fn main() -> ExitCode {
 fn run(args: &[&str]) -> ExitCode {
     let done = match args {
         ["status"] => status().map(|_| Outcome::Set),
+        ["personalize"] => preferences().map(|_| Outcome::Set),
+        ["personalize", name, choice] => {
+            let Some((setting, after)) = preference(name, choice) else {
+                return usage();
+            };
+            apply_preference(setting, after).map(|()| Outcome::Set)
+        }
         ["changes"] => list().map(|_| Outcome::Set),
         ["restore", "all", "--confirm"] => restore(None),
         ["restore", name] if *name != "all" => restore(Some(name)),
@@ -166,11 +176,80 @@ fn restore(name: Option<&str>) -> Result<Outcome> {
     Ok(Outcome::Set)
 }
 
+fn preference(name: &str, choice: &str) -> Option<(Personal, State)> {
+    let setting = Personal::ALL.into_iter().find(|s| s.id() == name)?;
+    let after = setting
+        .options()
+        .iter()
+        .copied()
+        .find(|v| v.id() == choice)?;
+    Some((setting, after))
+}
+
+fn apply_preference(setting: Personal, after: State) -> Result<()> {
+    let status = setting.status()?;
+    ensure!(
+        status.access == Access::Ready,
+        "{} is read-only ({:?})",
+        setting.id(),
+        status.access
+    );
+    let edit = Edit {
+        setting,
+        before: status.value,
+        after,
+    };
+    match personalization::apply(&[edit]).pop() {
+        Some((_, Applied::Done)) => {
+            println!("{}  {} -> {}", setting.id(), edit.before.id(), after.id());
+            Ok(())
+        }
+        Some((_, Applied::Failed(why))) => anyhow::bail!("{why}"),
+        _ => anyhow::bail!("preference was not applied"),
+    }
+}
+
+fn preferences() -> Result<()> {
+    let mut failed = false;
+    for setting in Personal::ALL {
+        let choices = setting
+            .options()
+            .iter()
+            .map(|v| v.id())
+            .collect::<Vec<_>>()
+            .join("|");
+        match setting.status() {
+            Ok(status) => {
+                let note = match status.access {
+                    Access::Ready => "",
+                    Access::Unsupported => " (unsupported)",
+                    Access::Managed => " (managed by policy)",
+                    Access::Conflict => " (conflict)",
+                    Access::IconsHidden => " (all desktop icons hidden)",
+                };
+                println!(
+                    "  {:18} {:12} {choices}{note}",
+                    setting.id(),
+                    status.value.id()
+                );
+            }
+            Err(e) => {
+                failed = true;
+                eprintln!("  {}: {e:#}", setting.id());
+            }
+        }
+    }
+    ensure!(!failed, "some preferences could not be read");
+    Ok(())
+}
+
 fn status() -> Result<()> {
     println!("File Explorer");
     for s in Setting::ALL {
         println!("  {:18} {}", s.id(), State::switch(s.status()?).id());
     }
+    println!("Personalization");
+    let personal = preferences();
     let menu = context_menu::status()?;
     let style = match menu.style {
         Style::Modern => "modern (Windows 11)",
@@ -200,7 +279,7 @@ fn status() -> Result<()> {
             ""
         }
     );
-    Ok(())
+    personal
 }
 
 fn set_context_menu(style: Style) -> Result<Outcome> {
@@ -237,9 +316,25 @@ mod tests {
     }
 
     #[test]
+    fn only_the_named_preference_accepts_its_choices() {
+        for setting in Personal::ALL {
+            for &option in setting.options() {
+                assert_eq!(
+                    preference(setting.id(), option.id()),
+                    Some((setting, option))
+                );
+            }
+        }
+        assert_eq!(preference("alignment", "on"), None);
+        assert_eq!(preference("desktop-pc", "label"), None);
+    }
+
+    #[test]
     fn unsafe_or_unknown_requests_stop_before_accessing_windows() {
         for args in [
             &["restore", "all"][..],
+            &["personalize", "widgets", "center"],
+            &["personalize", "unrecognized", "on"],
             &["open-warning", "quiet"],
             &["folders", "bad", "on"],
             &["folders", "hidden", "bad"],
