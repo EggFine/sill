@@ -3,6 +3,7 @@ use super::in_background;
 use crate::app_text;
 use anyhow::Result;
 use gpui_kit::*;
+use neo_ui::Checkbox;
 use neo_ui::prelude::*;
 use neo_ui::settings::SettingRow;
 use sill_core::layouts::{self, Action as Change, Panel};
@@ -10,20 +11,34 @@ use sill_core::layouts::{self, Action as Change, Panel};
 #[derive(Clone, Copy)]
 pub struct Tool {
     pub read: fn() -> Result<Panel>,
-    pub apply: fn(&Panel, Change) -> Result<()>,
+    pub apply: fn(&Panel, Change, &[usize]) -> Result<()>,
     pub settings: fn(&mut App),
 }
 impl Tool {
     pub const WINDOWS: Self = Self {
         read: layouts::scan,
-        apply: layouts::apply,
+        apply: layouts::apply_selected,
         settings: |cx| cx.open_url("ms-settings:display"),
     };
+}
+
+/// The primary screen sorts first, so the list index can differ from
+/// the number Windows shows on the physical display.
+pub(super) fn display_label(id: &str) -> SharedString {
+    match id
+        .strip_prefix(r"\\.\DISPLAY")
+        .or_else(|| id.strip_prefix("DISPLAY"))
+        .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    {
+        Some(n) => app_text!("rescue.move", n = n.to_owned()),
+        None => id.to_owned().into(),
+    }
 }
 
 pub struct LayoutsPage {
     tool: Tool,
     data: Panel,
+    excluded: Vec<usize>,
     busy: bool,
     error: Option<SharedString>,
     task: Option<Task<()>>,
@@ -33,6 +48,7 @@ impl LayoutsPage {
         Self {
             tool,
             data: Panel::default(),
+            excluded: vec![],
             busy: false,
             error: None,
             task: None,
@@ -47,17 +63,21 @@ impl LayoutsPage {
         }
         let tool = self.tool;
         let data = self.data.clone();
+        let excluded = self.excluded.clone();
         self.busy = true;
         self.error = None;
         self.task = Some(in_background(
             w,
             cx,
             move || {
-                let result = change.map(|c| (tool.apply)(&data, c)).transpose();
+                let result = change
+                    .map(|c| (tool.apply)(&data, c, &excluded))
+                    .transpose();
                 (result, (tool.read)())
             },
             |this, (out, data), _, _| {
                 this.busy = false;
+                this.excluded.clear();
                 if let Err(e) = out {
                     this.error = Some(format!("{e:#}").into());
                 }
@@ -79,7 +99,7 @@ impl LayoutsPage {
         change: Change,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let plan = self.data.preview(change);
+        let plan = self.data.selected(change, &self.excluded);
         let disabled = if matches!(change, Change::Save(_)) {
             self.data.desktop.windows.is_empty()
         } else {
@@ -98,7 +118,7 @@ impl LayoutsPage {
                         app_text!("layouts.save"),
                     )
                 } else {
-                    let plan = this.data.preview(change);
+                    let plan = this.data.selected(change, &this.excluded);
                     let mut rows = plan
                         .moves
                         .iter()
@@ -110,6 +130,11 @@ impl LayoutsPage {
                             )
                         })
                         .collect::<Vec<_>>();
+                    if let Change::Rescue(i) | Change::Gather(i) | Change::Move(_, i) = change
+                        && let Some(screen) = this.data.desktop.screens.get(i)
+                    {
+                        rows.insert(0, display_label(&screen.id).to_string());
+                    }
                     if plan.moves.len() > 6 {
                         rows.push(format!("… +{}", plan.moves.len() - 6));
                     }
@@ -122,11 +147,42 @@ impl LayoutsPage {
                         app_text!("layouts.move"),
                     )
                 };
+                let warn = change == Change::Undo
+                    && this
+                        .data
+                        .preview(change)
+                        .moves
+                        .iter()
+                        .any(|m| !m.after.visible(&this.data.desktop.screens));
                 let page = cx.weak_entity();
+                let confirmed = this.data.clone();
+                let excluded = this.excluded.clone();
                 Confirm::new(title, button, app_text!("common.actions.cancel"))
                     .detail(detail)
                     .ask(w, cx, move |w, cx| {
-                        let _ = page.update(cx, |this, cx| this.start(Some(change), w, cx));
+                        let page = page.clone();
+                        let confirmed = confirmed.clone();
+                        let excluded = excluded.clone();
+                        let submit = move |w: &mut Window, cx: &mut App| {
+                            let _ = page.update(cx, |this, cx| {
+                                if this.data == confirmed && this.excluded == excluded {
+                                    this.start(Some(change), w, cx);
+                                } else {
+                                    this.read(w, cx);
+                                }
+                            });
+                        };
+                        if warn {
+                            Confirm::new(
+                                app_text!("rescue.offscreen"),
+                                app_text!("rescue.undo"),
+                                app_text!("common.actions.cancel"),
+                            )
+                            .dangerous()
+                            .ask(w, cx, submit);
+                        } else {
+                            submit(w, cx);
+                        }
                     });
             }))
     }
@@ -165,23 +221,65 @@ impl Render for LayoutsPage {
             );
         }
         let desktop = &self.data.desktop;
+        let candidates = self.data.preview(Change::Rescue(0)).moves;
+        let mut rescue = inset(cx).w_full().flex().flex_col().gap_2().child(
+            SettingRow::new(app_text!("rescue.title")).note(if candidates.is_empty() {
+                app_text!("rescue.none")
+            } else {
+                app_text!("rescue.count", count = candidates.len())
+            }),
+        );
+        for m in &candidates {
+            let id = m.before.identity.hwnd;
+            let rect = m.before.frame;
+            rescue = rescue.child(
+                Checkbox::new(SharedString::from(format!("recover-{id}")))
+                    .checked(!self.excluded.contains(&id))
+                    .disabled(self.busy)
+                    .label(format!("{} · ({}, {})", m.before.title, rect.x, rect.y))
+                    .on_click(cx.listener(move |this, on: &bool, _, cx| {
+                        this.excluded.retain(|&other| other != id);
+                        if !on {
+                            this.excluded.push(id);
+                        }
+                        cx.notify();
+                    })),
+            );
+        }
+        body = body.child(rescue);
         for (i, screen) in desktop.screens.iter().enumerate() {
             let name = if screen.primary {
-                format!("{} · {}", screen.id, app_text!("layouts.primary"))
+                format!(
+                    "{} · {}",
+                    display_label(&screen.id),
+                    app_text!("layouts.primary")
+                )
             } else {
-                screen.id.clone()
+                display_label(&screen.id).to_string()
             };
             let mut row = SettingRow::new(name).wide(true).note(format!(
                 "{} × {} · ({}, {})",
                 screen.work.w, screen.work.h, screen.work.x, screen.work.y
             ));
+            let mut buttons = h_flex().gap_1().flex_wrap();
+            if !candidates.is_empty() {
+                buttons = buttons.child(self.button(
+                    format!("rescue-{i}"),
+                    app_text!("rescue.to"),
+                    Change::Rescue(i),
+                    cx,
+                ));
+            }
             if desktop.screens.len() > 1 {
-                row = row.control(self.button(
+                buttons = buttons.child(self.button(
                     format!("gather-{i}"),
                     app_text!("layouts.gather"),
                     Change::Gather(i),
                     cx,
                 ));
+            }
+            if desktop.screens.len() > 1 || !candidates.is_empty() {
+                row = row.control(buttons);
             }
             body = body.child(inset(cx).child(row));
         }
@@ -231,13 +329,32 @@ impl Render for LayoutsPage {
                     .text_color(cx.theme().muted_foreground)
                     .child(app_text!("layouts.note")),
             );
-        for w in &desktop.windows {
-            body = body.child(
-                inset(cx).child(SettingRow::new(w.title.clone()).note(format!(
+        for (index, w) in desktop.windows.iter().enumerate() {
+            let mut row = SettingRow::new(w.title.clone())
+                .note(format!(
                     "{} · ({}, {}) {} × {}",
-                    w.screen.id, w.frame.x, w.frame.y, w.frame.w, w.frame.h
-                ))),
-            );
+                    display_label(&w.screen.id),
+                    w.frame.x,
+                    w.frame.y,
+                    w.frame.w,
+                    w.frame.h
+                ))
+                .wide(true);
+            if desktop.screens.len() > 1 {
+                let mut actions = h_flex().gap_1().flex_wrap();
+                for (i, s) in desktop.screens.iter().enumerate() {
+                    if s.id != w.screen.id {
+                        actions = actions.child(self.button(
+                            format!("move-{index}-{i}"),
+                            display_label(&s.id),
+                            Change::Move(index, i),
+                            cx,
+                        ));
+                    }
+                }
+                row = row.control(actions);
+            }
+            body = body.child(inset(cx).child(row));
         }
         body
     }

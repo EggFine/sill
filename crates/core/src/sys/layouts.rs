@@ -134,6 +134,72 @@ unsafe extern "system" fn collect_window(h: HWND, data: LPARAM) -> BOOL {
     }
     BOOL(1)
 }
+/// Enumerate active monitor interfaces without touching window titles.
+/// A transient DISPLAY1 number alone is not a stable dock identity.
+pub fn connected() -> Result<Vec<(String, String)>> {
+    use windows::Win32::Graphics::Gdi::{
+        DISPLAY_DEVICE_ACTIVE, DISPLAY_DEVICEW, EnumDisplayDevicesW,
+    };
+    use windows::core::PCWSTR;
+    physical(|| {
+        let mut screens = Vec::<Screen>::new();
+        // SAFETY: collect_screen exclusively borrows the vector until the
+        // synchronous enumeration returns.
+        unsafe {
+            EnumDisplayMonitors(
+                None,
+                None,
+                Some(collect_screen),
+                LPARAM(std::ptr::from_mut(&mut screens) as isize),
+            )
+            .ok()?;
+        }
+        let mut result = Vec::new();
+        for screen in &screens {
+            let adapter = screen.id.encode_utf16().chain([0]).collect::<Vec<_>>();
+            let before = result.len();
+            for index in 0..32 {
+                let mut info = DISPLAY_DEVICEW {
+                    cb: size_of::<DISPLAY_DEVICEW>() as u32,
+                    ..Default::default()
+                };
+                // SAFETY: adapter is NUL-terminated, cb describes the full
+                // writable structure. A false result ends this adapter's list.
+                if !unsafe {
+                    EnumDisplayDevicesW(
+                        PCWSTR(adapter.as_ptr()),
+                        index,
+                        &mut info,
+                        EDD_GET_DEVICE_INTERFACE_NAME,
+                    )
+                }
+                .as_bool()
+                {
+                    break;
+                }
+                if !info.StateFlags.contains(DISPLAY_DEVICE_ACTIVE) {
+                    continue;
+                }
+                let count = info
+                    .DeviceID
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(info.DeviceID.len());
+                ensure!(count != 0, "missing monitor identity");
+                let key = crate::files::hex(&Sha256::digest(
+                    String::from_utf16(&info.DeviceID[..count])?
+                        .to_uppercase()
+                        .as_bytes(),
+                ));
+                result.push((key, screen.id.clone()));
+            }
+            ensure!(result.len() > before, "monitor identity unavailable");
+        }
+        ensure!(!result.is_empty(), "no displays");
+        Ok(result)
+    })
+}
+
 pub fn scan() -> Result<Desktop> {
     physical(|| {
         let mut desktop = Desktop::default();
@@ -207,4 +273,164 @@ pub fn place(before: &Window, target: Rect) -> Result<Rect> {
         }
         anyhow::bail!("window did not accept requested bounds")
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layouts::{Action, Panel};
+    use std::{
+        io::Read,
+        process::{Child, Command, Stdio},
+        thread,
+        time::{Duration, Instant},
+    };
+    use windows::core::w;
+
+    // Use a second copy of the test binary because the real enumerator
+    // deliberately ignores Sill's own process. No settings or backups are used.
+    const CHILD: &str = "SILL_TEST_WINDOW_CHILD";
+
+    fn fixture() -> Result<()> {
+        let left = scan()?
+            .screens
+            .into_iter()
+            .min_by_key(|s| s.work.x)
+            .unwrap()
+            .work;
+        physical(|| {
+            let mut handles = Vec::new();
+            for x in [left.x - 640, left.x - 120, left.x + 48] {
+                // SAFETY: the built-in window class needs no instance or
+                // callback. All three windows belong to this fixture thread.
+                unsafe {
+                    let h = CreateWindowExW(
+                        Default::default(),
+                        w!("STATIC"),
+                        w!("SillTest"),
+                        WS_OVERLAPPEDWINDOW,
+                        0,
+                        0,
+                        320,
+                        200,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )?;
+                    handles.push(h);
+                    let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+                    SetWindowPos(
+                        h,
+                        None,
+                        x,
+                        left.y + 24,
+                        320,
+                        200,
+                        SWP_NOZORDER | SWP_NOACTIVATE,
+                    )?;
+                }
+            }
+            let done = thread::spawn(|| {
+                let _ = std::io::stdin().read(&mut [0]);
+            });
+            let start = Instant::now();
+            let mut msg = MSG::default();
+            while !done.is_finished() && start.elapsed() < Duration::from_secs(20) {
+                // SAFETY: pump messages for this fixture's own thread only.
+                unsafe {
+                    while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                        let _ = TranslateMessage(&msg);
+                        DispatchMessageW(&msg);
+                    }
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+            for h in handles {
+                // SAFETY: created and destroyed on this same thread.
+                unsafe {
+                    DestroyWindow(h)?;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    struct Fixture(Child);
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            drop(self.0.stdin.take());
+            let _ = self.0.wait();
+        }
+    }
+
+    #[test]
+    fn native_rescue_moves_only_a_fully_offscreen_fixture() -> Result<()> {
+        if std::env::var_os(CHILD).is_some() {
+            return fixture();
+        }
+        let mut child = Fixture(
+            Command::new(std::env::current_exe()?)
+                .arg("--exact")
+                .arg("sys::layouts::tests::native_rescue_moves_only_a_fully_offscreen_fixture")
+                .env(CHILD, "1")
+                .stdin(Stdio::piped())
+                .spawn()?,
+        );
+        let mut panel = Panel::default();
+        let start = Instant::now();
+        loop {
+            ensure!(child.0.try_wait()?.is_none(), "window fixture exited early");
+            panel.desktop = scan()?;
+            panel
+                .desktop
+                .windows
+                .retain(|w| w.identity.pid == child.0.id());
+            if panel.desktop.windows.len() == 3 && panel.preview(Action::Rescue(0)).moves.len() == 1
+            {
+                break;
+            }
+            ensure!(
+                start.elapsed() < Duration::from_secs(10),
+                "fixture not ready: {:?}",
+                panel.desktop
+            );
+            thread::sleep(Duration::from_millis(40));
+        }
+        let plan = panel.preview(Action::Rescue(0));
+        let m = &plan.moves[0];
+        assert!(!m.before.frame.visible(&panel.desktop.screens));
+        assert_eq!(m.before.identity.pid, child.0.id());
+        assert!(
+            panel
+                .selected(Action::Rescue(0), &[m.before.identity.hwnd])
+                .moves
+                .is_empty()
+        );
+        let original = panel.desktop.windows.clone();
+        assert_eq!(place(&m.before, m.after)?, m.after);
+        assert!(place(&m.before, m.after).is_err(), "stale bounds accepted");
+        panel.desktop = scan()?;
+        panel
+            .desktop
+            .windows
+            .retain(|w| w.identity.pid == child.0.id());
+        assert_eq!(panel.desktop.windows.len(), 3);
+        assert!(panel.preview(Action::Rescue(0)).moves.is_empty());
+        for before in &original {
+            let now = panel
+                .desktop
+                .windows
+                .iter()
+                .find(|w| w.identity == before.identity)
+                .unwrap();
+            if now.identity == m.before.identity {
+                assert_eq!(now.frame, m.after);
+                assert_eq!(place(now, before.frame)?, before.frame);
+            } else {
+                assert_eq!(now, before);
+            }
+        }
+        Ok(())
+    }
 }

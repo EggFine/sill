@@ -1,4 +1,4 @@
-//! Ask Restart Manager about one file. Never stop or restart its holders.
+//! Ask Restart Manager about a bounded set of files. Never stop or restart its holders.
 use crate::files::Holder;
 use anyhow::{Result, bail, ensure};
 use windows::Win32::{Foundation::ERROR_MORE_DATA, System::RestartManager::*};
@@ -11,15 +11,21 @@ impl Drop for Session {
         let _ = unsafe { RmEndSession(self.0) };
     }
 }
-pub fn holders(path: &str) -> Result<Vec<Holder>> {
+pub fn holders(paths: &[String]) -> Result<Vec<Holder>> {
     let mut session = 0;
     let mut key = [0u16; CCH_RM_SESSION_KEY as usize + 1];
     // SAFETY: writable session and documented key capacity including NUL.
     unsafe { RmStartSession(&mut session, None, PWSTR(key.as_mut_ptr())) }.ok()?;
     let session = Session(session);
-    let text = path.encode_utf16().chain([0]).collect::<Vec<_>>();
-    // SAFETY: the path buffer is NUL terminated and owned for the entire call.
-    unsafe { RmRegisterResources(session.0, Some(&[PCWSTR(text.as_ptr())]), None, None) }.ok()?;
+    ensure!(!paths.is_empty() && paths.len() <= 64, "invalid file batch");
+    let buffers: Vec<Vec<u16>> = paths
+        .iter()
+        .map(|path| path.encode_utf16().chain([0]).collect())
+        .collect();
+    let names: Vec<_> = buffers.iter().map(|text| PCWSTR(text.as_ptr())).collect();
+    // SAFETY: the NUL-terminated path buffers and the pointer array
+    // remain live and unchanged until the registration call returns.
+    unsafe { RmRegisterResources(session.0, Some(&names), None, None) }.ok()?;
     let mut rows = Vec::<RM_PROCESS_INFO>::new();
     for _ in 0..5 {
         let (mut needed, mut reason, mut count) = (0, 0, rows.len() as u32);

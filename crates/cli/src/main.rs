@@ -33,13 +33,24 @@ Commands:
   explorer                       Show navigation, views and classic menu options
   explorer <name> <choice>       Change a supported Explorer preference
   explorer duplicate-drives|downloads-grouping off|restore --confirm
-  file info PATH                 Inspect path length and reported file holders
+  automation [list]              Inspect local device matches and rules
+  automation on|off --confirm    Enable or disable suggestions in the app
+  automation bind NAME displays|audio|both --confirm
+  automation remove NAME --confirm
+  scenes                         List local scenes
+  scenes save|delete NAME --confirm
+  scenes use NAME [--layout-only] [--confirm]
+  scenes undo [--allow-offscreen] [--confirm]
+  scenes forget --confirm        Discard latest scene undo record
+  file info PATH                 Inspect file or folder holders and coverage
   file hash PATH                 Compute SHA-256 locally
   file compare FIRST SECOND      Check size and SHA-256 (1 if different)
   layouts                        List displays, windows and layouts
   layouts save 1..3 --confirm    Save a layout
   layouts recall|gather ID [--confirm]  Preview or move windows
-  layouts undo [--confirm]       Preview or restore positions
+  layouts rescue [DISPLAY] [--confirm]   Recover fully off-screen windows
+  layouts move WINDOW DISPLAY [--confirm]  Move a single window
+  layouts undo [--allow-offscreen] [--confirm]       Preview or restore positions
   audio                          List active playback endpoints and mixer IDs
   audio output ID --confirm      Set playback output (or restore-output --confirm)
   audio volume ID 0..100|restore --confirm
@@ -93,6 +104,8 @@ fn run(args: &[&str]) -> ExitCode {
                 Ok(Outcome::Set)
             })
         }
+        ["automation", rest @ ..] => automation(rest).map(|_| Outcome::Set),
+        ["scenes", rest @ ..] => scenes(rest).map(|_| Outcome::Set),
         ["layouts", rest @ ..] => layouts(rest).map(|_| Outcome::Set),
         ["audio"] | ["audio", "list"] => audio(&[]).map(|_| Outcome::Set),
         ["audio", items @ .., "--confirm"]
@@ -449,7 +462,14 @@ fn updates(download: bool) -> Result<()> {
 
 fn file_info(path: &str) -> Result<()> {
     use sill_core::files::{self, Locks};
-    let info = files::inspect(path.as_ref())?;
+    let info = files::inspect(&files::pasted(path)?)?;
+    if let Some(c) = &info.folder {
+        println!(
+            "folder checked={} skipped={} limited={}",
+            c.checked, c.skipped, c.limited
+        );
+        println!("Files only. Directory handles and some locks may be missing.");
+    }
     println!(
         "{}\n{}\nbytes={} utf16={}",
         info.normal, info.extended, info.bytes, info.units
@@ -463,6 +483,126 @@ fn file_info(path: &str) -> Result<()> {
                 println!("PID={} {}", item.pid, item.name);
             }
         }
+    }
+    Ok(())
+}
+
+fn automation(args: &[&str]) -> Result<()> {
+    use sill_core::automation::{self, Action, Match, Source};
+    let action = match args {
+        [] | ["list"] => None,
+        [value @ ("on" | "off"), "--confirm"] => Some(Action::Enable(*value == "on")),
+        ["remove", name, "--confirm"] => Some(Action::Remove(name.to_string())),
+        ["bind", name, mode, "--confirm"] => {
+            let source = match *mode {
+                "displays" => Source::Screens,
+                "audio" => Source::Outputs,
+                "both" => Source::Both,
+                _ => anyhow::bail!("expected displays, audio or both"),
+            };
+            Some(Action::Bind(name.to_string(), source))
+        }
+        _ => anyhow::bail!("invalid recommendation command or missing --confirm"),
+    };
+    let panel = automation::scan()?;
+    if let Some(action) = action {
+        return automation::save(&panel, action);
+    }
+    let count = |items: &Option<Vec<(String, String)>>| {
+        items
+            .as_ref()
+            .map_or_else(|| "unavailable".to_owned(), |v| v.len().to_string())
+    };
+    println!(
+        "enabled={} displays={} audio={}",
+        panel.enabled(),
+        count(&panel.devices.screens),
+        count(&panel.devices.outputs)
+    );
+    for r in panel.rules() {
+        let source = match r.source {
+            Source::Screens => "displays",
+            Source::Outputs => "audio",
+            Source::Both => "both",
+        };
+        println!(
+            "rule={:?} source={source} current={}",
+            r.name,
+            panel.exists(r)
+        );
+    }
+    match panel.recommendation() {
+        Match::None => println!("match=none"),
+        Match::One(name) => println!("match={name:?}"),
+        Match::Conflict => println!("match=conflict"),
+        Match::Unavailable => println!("match=unavailable"),
+    }
+    Ok(())
+}
+
+fn scenes(args: &[&str]) -> Result<()> {
+    use sill_core::scenes::{self, Action, Parts, Step};
+    let confirm = args.last() == Some(&"--confirm");
+    let args = if confirm {
+        &args[..args.len() - 1]
+    } else {
+        args
+    };
+    let action = match args {
+        [] | ["list"] if !confirm => {
+            for s in scenes::list()? {
+                println!(
+                    "{} windows={} output={} volume={} themes={}",
+                    s.name.escape_debug(),
+                    s.windows.len(),
+                    s.output.is_some(),
+                    s.level.is_some(),
+                    s.themes.iter().flatten().count()
+                );
+            }
+            return Ok(());
+        }
+        ["use", n] => Action::Switch(n.to_string(), false),
+        ["use", n, "--layout-only"] => Action::Switch(n.to_string(), true),
+        ["save", n] if confirm => Action::Save(n.to_string(), Parts::ALL),
+        ["delete", n] if confirm => Action::Delete(n.to_string()),
+        ["undo"] | ["undo", "--allow-offscreen"] => Action::Undo,
+        ["forget"] if confirm => Action::Forget,
+        _ => anyhow::bail!("invalid scene action or missing --confirm"),
+    };
+    let panel = scenes::scan()?;
+    if matches!(action, Action::Switch(..) | Action::Undo) {
+        let p = panel.preview(&action)?;
+        println!("changes={} skipped={}", p.steps.len(), p.skipped);
+        for step in p.steps {
+            match step {
+                Step::Position(m) => {
+                    println!("{} -> {:?}", m.before.title, m.after);
+                    ensure!(
+                        m.after.visible(&panel.layout.desktop.screens)
+                            || !confirm
+                            || args.contains(&"--allow-offscreen"),
+                        "undo would place windows off screen"
+                    );
+                }
+                Step::Theme(i, a, b) => {
+                    println!("theme {} light={a:?} -> {b:?}", ["system", "apps"][i])
+                }
+                Step::Output(a, b) => println!(
+                    "output {:?} -> {:?}",
+                    panel.output_name(&a.media),
+                    panel.output_name(&b.media)
+                ),
+                Step::Volume(_, a, b) => println!(
+                    "volume {:.0}% -> {:.0}%",
+                    100. * f32::from_bits(a),
+                    100. * f32::from_bits(b)
+                ),
+            }
+        }
+    }
+    if confirm {
+        scenes::apply(&panel, action)?;
     }
     Ok(())
 }
@@ -486,19 +626,44 @@ fn layouts(args: &[&str]) -> Result<()> {
         ["save", n] if confirmed => Some(Action::Save(index(n)?)),
         ["recall", n] => Some(Action::Recall(index(n)?)),
         ["gather", n] => Some(Action::Gather(index(n)?)),
-        ["undo"] => Some(Action::Undo),
-        _ => anyhow::bail!("expected list, save ID --confirm, recall ID, gather ID or undo"),
+        ["rescue"] => Some(Action::Rescue(0)),
+        ["rescue", n] => Some(Action::Rescue(index(n)?)),
+        ["move", a, b] => Some(Action::Move(index(a)?, index(b)?)),
+        ["undo"] | ["undo", "--allow-offscreen"] => Some(Action::Undo),
+        _ => anyhow::bail!(
+            "expected list, save ID --confirm, recall ID, gather ID, rescue, move or undo"
+        ),
     };
     let p = layouts::scan()?;
     if let Some(action) = action {
         match action {
             Action::Save(i) | Action::Recall(i) => ensure!(i < p.slots.len(), "layout not found"),
-            Action::Gather(i) => ensure!(i < p.desktop.screens.len(), "display not found"),
+            Action::Move(w, i) => ensure!(
+                w < p.desktop.windows.len() && i < p.desktop.screens.len(),
+                "window or display missing"
+            ),
+            Action::Gather(i) | Action::Rescue(i) => {
+                ensure!(i < p.desktop.screens.len(), "display not found")
+            }
             Action::Undo => {}
         }
         if !matches!(action, Action::Save(_)) {
             let plan = p.preview(action);
             println!("moves={} skipped={}", plan.moves.len(), plan.skipped);
+            if plan
+                .moves
+                .iter()
+                .any(|m| !m.after.visible(&p.desktop.screens))
+            {
+                println!("Warning: undo would place a window off screen");
+                ensure!(
+                    !confirmed || args.contains(&"--allow-offscreen"),
+                    "pass --allow-offscreen before --confirm to proceed"
+                );
+            }
+            if plan.moves.is_empty() && matches!(action, Action::Rescue(_)) {
+                return Ok(());
+            }
             for m in plan.moves {
                 println!("{} -> {:?}", m.before.title, m.after);
             }
@@ -510,8 +675,8 @@ fn layouts(args: &[&str]) -> Result<()> {
         for (i, s) in p.desktop.screens.iter().enumerate() {
             println!("display {} {} {:?}", i + 1, s.id, s.work);
         }
-        for w in &p.desktop.windows {
-            println!("{} {} {:?}", w.title, w.screen.id, w.frame);
+        for (i, w) in p.desktop.windows.iter().enumerate() {
+            println!("window {} {} {} {:?}", i + 1, w.title, w.screen.id, w.frame);
         }
         for (i, slot) in p.slots.iter().enumerate() {
             println!("layout {} windows={}", i + 1, slot.len());

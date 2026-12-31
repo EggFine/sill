@@ -12,6 +12,7 @@ use neo_ui::{
 
 use crate::nav::Page;
 use crate::pages::audio::{self, AudioPage};
+use crate::pages::automation::{self, AutomationPage};
 use crate::pages::changes::{self, ChangesPage};
 use crate::pages::context_menu::{self, ContextMenuPage};
 use crate::pages::files::{self, FilesPage};
@@ -21,6 +22,8 @@ use crate::pages::layouts::{self, LayoutsPage};
 use crate::pages::open_warning::{self, OpenWarningPage};
 use crate::pages::personalization::{self, PersonalizationPage};
 use crate::pages::profiles::{self, ProfilesPage};
+use crate::pages::quick::{self, QuickPage};
+use crate::pages::scenes::{self, ScenesPage};
 use crate::pages::startup::{self, StartupPage};
 use crate::pages::updates::{self, Updates};
 use crate::{APP_NAME, app_icon, app_text};
@@ -33,6 +36,9 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub automation: automation::Tool,
+    pub quick: quick::Tool,
+    pub scenes: scenes::Tool,
     pub updates: updates::Tool,
     pub files: files::Tool,
     pub layouts: layouts::Tool,
@@ -49,6 +55,9 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        automation: automation::Tool::WINDOWS,
+        quick: quick::Tool::WINDOWS,
+        scenes: scenes::Tool::WINDOWS,
         updates: updates::Tool::WINDOWS,
         files: files::Tool::WINDOWS,
         layouts: layouts::Tool::WINDOWS,
@@ -65,6 +74,9 @@ impl Tools {
 }
 
 pub struct Shell {
+    automation: Entity<AutomationPage>,
+    quick: Entity<QuickPage>,
+    scenes: Entity<ScenesPage>,
     updates: Entity<Updates>,
     files: Entity<FilesPage>,
     layouts: Entity<LayoutsPage>,
@@ -84,6 +96,17 @@ pub struct Shell {
     page_scroll: SmoothScroll,
     reveal: ThemeReveal,
     focus: FocusHandle,
+}
+
+// At the minimum window height each half fits in the sidebar. Only
+// reposition it on direct launches, search and shortcuts. A sidebar click
+// must leave the user's scroll position alone.
+fn reveal_nav(page: Page, scroll: &SmoothScroll) {
+    if Page::ALL[Page::ALL.len() / 2..].contains(&page) {
+        scroll.scroll_to_bottom();
+    } else {
+        scroll.scroll_to_top();
+    }
 }
 
 impl Shell {
@@ -138,6 +161,40 @@ impl Shell {
         if page == Page::Files {
             files.update(cx, |v, cx| v.read(window, cx));
         }
+        let scenes = cx.new(|_| ScenesPage::new(tools.scenes));
+        if page == Page::Scenes {
+            scenes.update(cx, |v, cx| v.read(window, cx));
+        }
+        let quick = cx.new(|_| QuickPage::new(tools.quick));
+        quick.update(cx, |v, cx| v.read(window, cx));
+        cx.subscribe_in(&quick, window, |this, _, event: &quick::Open, w, cx| {
+            if event.0 == Page::Home {
+                this.search(w, cx);
+            } else {
+                this.open(event.0, w, cx);
+                this.page_scroll = SmoothScroll::new();
+                cx.notify();
+            }
+        })
+        .detach();
+        let automation = cx.new(|_| AutomationPage::new(tools.automation));
+        automation.update(cx, |v, cx| v.init(page == Page::Automation, window, cx));
+        cx.observe(&automation, |_, _, cx| cx.notify()).detach();
+        cx.subscribe_in(
+            &automation,
+            window,
+            |this, _, event: &automation::Notice, w, cx| match event {
+                automation::Notice::Review(name) => {
+                    this.open(Page::Scenes, w, cx);
+                    this.page_scroll = SmoothScroll::new();
+                    this.scenes
+                        .update(cx, |v, cx| v.review_scene(name.clone(), w, cx));
+                }
+                automation::Notice::Suggested(name) => this.quick.read(cx).notify_scene(name),
+                automation::Notice::Scenes => this.open(Page::Scenes, w, cx),
+            },
+        )
+        .detach();
         let startup = cx.new(|_| StartupPage::new(tools.startup));
         if page == Page::Startup {
             startup.update(cx, |v, cx| v.read(window, cx));
@@ -151,6 +208,8 @@ impl Shell {
         if page == Page::Changes {
             changes.update(cx, |view, cx| view.read(window, cx));
         }
+        let nav_scroll = SmoothScroll::new();
+        reveal_nav(page, &nav_scroll);
         Self {
             page,
             updates,
@@ -162,12 +221,15 @@ impl Shell {
             audio,
             layouts,
             files,
+            scenes,
+            quick,
+            automation,
             startup,
             folders: cx.new(|cx| FoldersPage::new(tools.folders, window, cx)),
             changes,
             context_menu: cx.new(|cx| ContextMenuPage::new(tools.context_menu, window, cx)),
             open_warning: cx.new(|cx| OpenWarningPage::new(tools.open_warning, window, cx)),
-            nav_scroll: SmoothScroll::new(),
+            nav_scroll,
             page_scroll: SmoothScroll::new(),
             reveal: ThemeReveal::new(),
             focus,
@@ -197,6 +259,11 @@ impl Shell {
         cx.notify();
     }
     fn open(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+        reveal_nav(page, &self.nav_scroll);
+        self.select(page, window, cx);
+        cx.notify();
+    }
+    fn select(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         if page != self.page {
             // A change or restore on another page may have invalidated
             // this page's snapshot without the window losing focus.
@@ -210,6 +277,9 @@ impl Shell {
                 Page::Audio => self.audio.update(cx, |v, cx| v.read(window, cx)),
                 Page::Layouts => self.layouts.update(cx, |v, cx| v.read(window, cx)),
                 Page::Files => self.files.update(cx, |v, cx| v.read(window, cx)),
+                Page::Scenes => self.scenes.update(cx, |v, cx| v.read(window, cx)),
+                Page::Quick => self.quick.update(cx, |v, cx| v.read(window, cx)),
+                Page::Automation => self.automation.update(cx, |v, cx| v.read(window, cx)),
                 Page::Startup => self.startup.update(cx, |v, cx| v.read(window, cx)),
                 Page::Profiles => self.profiles.update(cx, |view, cx| view.read(window, cx)),
                 Page::Changes => self.changes.update(cx, |view, cx| view.read(window, cx)),
@@ -287,6 +357,29 @@ impl Shell {
                     )
                 },
             )
+            .when(
+                self.automation.read(cx).suggestion().is_some() && self.page != Page::Automation,
+                |title| {
+                    title.push_right(
+                        Button::new("view-suggestion")
+                            .small()
+                            .outline()
+                            .icon(IconName::BellRing)
+                            .tooltip(app_text!("automation.view"))
+                            .on_click(
+                                cx.listener(|this, _, w, cx| this.open(Page::Automation, w, cx)),
+                            ),
+                    )
+                },
+            )
+            .push_right(
+                Button::new("quick-open")
+                    .ghost()
+                    .small()
+                    .icon(IconName::Zap)
+                    .tooltip(app_text!("quick.launch"))
+                    .on_click(cx.listener(|this, _, w, cx| this.open(Page::Quick, w, cx))),
+            )
             .push_right(
                 Button::new("switch-language")
                     .ghost()
@@ -323,7 +416,7 @@ impl Shell {
             .items(items)
             .on_select(move |id: &SharedString, window, cx| {
                 if let Some(page) = Page::from_id(id) {
-                    let _ = shell.update(cx, |this, cx| this.open(page, window, cx));
+                    let _ = shell.update(cx, |this, cx| this.select(page, window, cx));
                 }
             })
     }
@@ -360,6 +453,9 @@ impl Shell {
             Page::Audio => self.audio.clone().into_any_element(),
             Page::Layouts => self.layouts.clone().into_any_element(),
             Page::Files => self.files.clone().into_any_element(),
+            Page::Scenes => self.scenes.clone().into_any_element(),
+            Page::Quick => self.quick.clone().into_any_element(),
+            Page::Automation => self.automation.clone().into_any_element(),
             Page::Startup => self.startup.clone().into_any_element(),
             Page::Profiles => self.profiles.clone().into_any_element(),
             Page::Changes => self.changes.clone().into_any_element(),
@@ -496,7 +592,10 @@ mod tests {
 
     /// A Windows of the tests' own: nothing here reaches the real one.
     struct Fake {
+        device_reads: usize,
         update_checks: usize,
+        binds: usize,
+        fail_bind: bool,
         auto: bool,
         copied: String,
         layout_saved: bool,
@@ -515,7 +614,7 @@ mod tests {
     thread_local! {
         // Background work runs on the test's own thread.
         static FAKE: RefCell<Fake> = const {
-            RefCell::new(Fake { auto:false,update_checks:0,copied:String::new(),layout_saved:false,volume:50,startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
+            RefCell::new(Fake { device_reads:0,binds:0,fail_bind:false,auto:false,update_checks:0,copied:String::new(),layout_saved:false,volume:50,startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
         };
     }
 
@@ -546,6 +645,45 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        automation: crate::pages::automation::Tool {
+            enabled: || Ok(false),
+            read: || {
+                fake(|f| f.device_reads += 1);
+                Ok(Default::default())
+            },
+            save: |_, _| panic!("browsing must not enable suggestions"),
+        },
+        quick: crate::pages::quick::Tool {
+            read: || Ok(Default::default()),
+            save: |_| Ok(()),
+            register: |_, _| {
+                let fail = fake(|f| {
+                    f.binds += 1;
+                    std::mem::take(&mut f.fail_bind)
+                });
+                if fail {
+                    bail!("in use");
+                }
+                Ok(None)
+            },
+            tray: |_, _| panic!("no live tray"),
+            show: |_| {},
+            hide: |_| false,
+        },
+        scenes: crate::pages::scenes::Tool {
+            read: || {
+                let mut p = sill_core::scenes::Panel::default();
+                p.saved.push(sill_core::scenes::Scene {
+                    name: "Office".into(),
+                    windows: vec![],
+                    output: None,
+                    level: None,
+                    themes: [Some(true), Some(true)],
+                });
+                Ok(p)
+            },
+            apply: |_, _| panic!("unavailable steps cannot be applied"),
+        },
         updates: crate::pages::updates::Tool {
             enabled: || Ok(false),
             set: |on| {
@@ -563,6 +701,7 @@ mod tests {
         files: crate::pages::files::Tool {
             inspect: |p| {
                 Ok(sill_core::files::Info {
+                    folder: None,
                     source: p.to_owned(),
                     normal: r"C:\demo".into(),
                     extended: r"\\?\C:\demo".into(),
@@ -608,7 +747,7 @@ mod tests {
                 });
                 Ok(p)
             },
-            apply: |_, action| {
+            apply: |_, action, _| {
                 assert_eq!(action, sill_core::layouts::Action::Save(0));
                 fake(|f| f.layout_saved = true);
                 Ok(())
@@ -886,6 +1025,9 @@ mod tests {
             .await
             .expect("open test window");
         cx.run_until_parked();
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_top()
+        });
         (window, shell)
     }
 
@@ -909,9 +1051,12 @@ mod tests {
 
     #[gpui_kit::test]
     async fn updates_only_connect_on_request_or_after_opt_in(cx: &mut TestAppContext) {
-        let (window, _) = open(cx).await;
+        let (window, shell) = open(cx).await;
         let click =
             |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_bottom()
+        });
         click("neo-settings-nav-about", cx);
         assert_eq!(fake(|f| f.update_checks), 0);
         click("updates-check", cx);
@@ -926,6 +1071,9 @@ mod tests {
     #[gpui_kit::test]
     async fn the_sidebar_opens_the_page_it_names(cx: &mut TestAppContext) {
         let (window, shell) = open(cx).await;
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_bottom()
+        });
         step(window, cx, |window, cx| {
             window.click("neo-settings-nav-about", cx);
         });
@@ -1175,6 +1323,57 @@ mod tests {
         click("files-hash", cx);
         click("copy-hash", cx);
         assert_eq!(fake(|f| f.copied.clone()), "a".repeat(64));
+    }
+    #[gpui_kit::test]
+    async fn shortcut_conflict_rolls_back_and_quick_actions_navigate(cx: &mut TestAppContext) {
+        let (window, shell) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-quick", cx);
+        let count = fake(|f| {
+            f.fail_bind = true;
+            f.binds
+        });
+        click("quick-save", cx);
+        assert_eq!(fake(|f| f.binds), count + 2);
+        click("jump-scenes", cx);
+        assert_eq!(cx.update(|cx| shell.read(cx).page), Page::Scenes);
+    }
+    #[gpui_kit::test]
+    async fn recommendations_are_opt_in_and_scene_navigation_is_read_only(cx: &mut TestAppContext) {
+        let (window, shell) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        assert_eq!(fake(|f| f.device_reads), 0);
+        click("neo-settings-nav-automation", cx);
+        assert_eq!(fake(|f| f.device_reads), 1);
+        click("suggestions-scenes", cx);
+        assert_eq!(cx.update(|cx| shell.read(cx).page), Page::Scenes);
+    }
+    #[gpui_kit::test]
+    async fn a_missing_playback_device_cannot_be_selected_for_a_scene(cx: &mut TestAppContext) {
+        let (window, _) = open(cx).await;
+        step(window, cx, |w, cx| w.click("neo-settings-nav-scenes", cx));
+        step(window, cx, |w, cx| {
+            assert_eq!(w.find("part-1").checked(), Some(false));
+            assert_eq!(w.find("part-2").checked(), Some(false));
+            w.click("part-1", cx);
+        });
+        step(window, cx, |w, _| {
+            assert_eq!(w.find("part-1").checked(), Some(false))
+        });
+    }
+    #[gpui_kit::test]
+    async fn empty_scene_preview_requires_no_writes(cx: &mut TestAppContext) {
+        let (window, _) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-scenes", cx);
+        click("scene-use-0", cx);
+        click("scene-apply", cx);
+        click("scene-back", cx);
+        click("scene-delete-0", cx);
+        click("confirm-no", cx);
     }
     #[gpui_kit::test]
     async fn saving_a_layout_requires_confirmation(cx: &mut TestAppContext) {

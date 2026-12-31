@@ -40,7 +40,17 @@ try {
     $null = Invoke-SillCheck @('home')
     $null = Invoke-SillCheck @('history')
     $null = Invoke-SillCheck @('audio','volume','0','0') 2
+    $rules = @(Invoke-SillCheck @('automation'))
+    if (!($rules -match '^enabled=False displays=(\d+|unavailable) audio=(\d+|unavailable)$') -or $rules -notcontains 'match=none') {
+        throw 'Unexpected default device suggestion state'
+    }
+    $null = Invoke-SillCheck @('automation','on') 1
+    $null = Invoke-SillCheck @('automation','bind','Demo','both') 1
+    Write-Host "Verified read-only device list and confirmation gates. $($rules[0])"
+    $null = Invoke-SillCheck @('scenes')
+    $null = Invoke-SillCheck @('scenes','save','Test') 1
     $null = Invoke-SillCheck @('layouts','list')
+    $null = Invoke-SillCheck @('layouts','rescue')
     $null = Invoke-SillCheck @('layouts','recall','1')
     $null = Invoke-SillCheck @('layouts','save','1') 1
     $expectedHash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -59,6 +69,11 @@ try {
     try {
         $report = @(Invoke-SillCheck @('file','info',$file))
         if (!($report -match '^reported=')) { throw 'Restart Manager query failed' }
+        $folderReport = @(Invoke-SillCheck @('file','info',$temp.FullName))
+        if (!($folderReport -match '^folder checked=[1-9]') -or !($folderReport -match "^PID=$PID ")) {
+            throw 'Folder lock check did not find the fixture holder'
+        }
+        Write-Host "Verified recursive folder scan and lock PID"
         $identified = [bool]($report -match "^PID=$PID ")
         Write-Host "Verified long paths, SHA-256, equal and unequal files. Restart Manager saw the test host: $identified"
     } finally {

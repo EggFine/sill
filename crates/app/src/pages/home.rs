@@ -102,9 +102,18 @@ fn links() -> Vec<Link> {
 }
 fn matches_query(link: &Link, query: &str) -> bool {
     let extra = match link.key {
+        "scenes" => "模式 场景 一键 办公 游戏 影音 设备联动 work office game movie profile",
+        "quick" => "快捷键 托盘 快捷操作 快速面板 快捷面板 hotkey shortcut tray",
+        "automation" => {
+            "设备联动 自动化 扩展坞 建议 推荐 显示器 耳机 自动切换 automation dock devices suggestions"
+        }
         "about" => "版本 软件更新 升级 自动更新 version release update download",
-        "files" => "长路径 占用 文件锁 比较 校验 哈希 lock hash sha256 path compare",
-        "layouts" => "显示器 屏幕 双屏 窗口 排列 display screens monitor windows",
+        "files" => {
+            "长路径 占用 文件锁 文件夹 拖入 粘贴 比较 校验 哈希 lock hash sha256 path compare folder paste"
+        }
+        "layouts" => {
+            "显示器 屏幕 双屏 窗口 排列 找回窗口 跑到屏幕外 离屏 display screens monitor windows rescue offscreen recover"
+        }
         "audio" => "声音 音量 扬声器 耳机 音频 输出 sound speaker headphones volume mixer",
         "quiet" => "广告 骚扰 减少打扰 弹窗 tips ads suggestions",
         "startup" => "自启 开机 启动项 启动慢 onedrive edge login",

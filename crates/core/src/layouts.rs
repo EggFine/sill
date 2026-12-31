@@ -17,6 +17,31 @@ impl Rect {
             && (1..=1_000_000).contains(&self.w)
             && (1..=1_000_000).contains(&self.h)
     }
+    /// Check each work area separately. Negative origins are normal, and
+    /// an L-shaped desktop can have holes inside its bounding rectangle.
+    pub fn visible(self, screens: &[Screen]) -> bool {
+        self.valid()
+            && screens.iter().any(|s| {
+                let r = s.work;
+                r.valid()
+                    && self.x < r.x + r.w
+                    && self.x + self.w > r.x
+                    && self.y < r.y + r.h
+                    && self.y + self.h > r.y
+            })
+    }
+    fn rescue(self, work: Self) -> Option<Self> {
+        if !self.valid() || !work.valid() {
+            return None;
+        }
+        // Prefer translation over resizing. An oversized window still
+        // has its upper-left corner and caption in reach.
+        Some(Self {
+            x: work.x + (work.w - self.w).max(0) / 2,
+            y: work.y + (work.h - self.h).max(0) / 2,
+            ..self
+        })
+    }
     fn fit(self, old: Self, new: Self) -> Option<Self> {
         if !self.valid() || !old.valid() || !new.valid() {
             return None;
@@ -72,6 +97,8 @@ pub enum Action {
     Save(usize),
     Recall(usize),
     Gather(usize),
+    Rescue(usize),
+    Move(usize, usize),
     Undo,
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -100,6 +127,9 @@ fn find<'a>(saved: &Window, slot: &[Window], live: &'a [Window]) -> Option<&'a W
 }
 impl Panel {
     pub fn preview(&self, action: Action) -> Plan {
+        self.selected(action, &[])
+    }
+    pub fn selected(&self, action: Action, excluded: &[usize]) -> Plan {
         let mut plan = Plan::default();
         let live = &self.desktop.windows;
         let screens = &self.desktop.screens;
@@ -117,6 +147,25 @@ impl Panel {
         }
         match action {
             Action::Save(_) => {}
+            Action::Rescue(i) => {
+                if let Some(target) = screens.get(i) {
+                    for w in live.iter().filter(|w| {
+                        !w.frame.visible(screens) && !excluded.contains(&w.identity.hwnd)
+                    }) {
+                        add(&mut plan, w, w.frame.rescue(target.work));
+                    }
+                }
+            }
+            Action::Move(index, i) => {
+                if let (Some(w), Some(target)) = (live.get(index), screens.get(i)) {
+                    let dest = if !w.frame.visible(screens) {
+                        w.frame.rescue(target.work)
+                    } else {
+                        w.frame.fit(w.screen.work, target.work)
+                    };
+                    add(&mut plan, w, dest);
+                }
+            }
             Action::Gather(i) => {
                 if let Some(target) = screens.get(i) {
                     for w in live {
@@ -137,7 +186,15 @@ impl Panel {
                         add(
                             &mut plan,
                             w,
-                            target.and_then(|s| item.frame.fit(item.screen.work, s.work)),
+                            target.and_then(|s| {
+                                item.frame.fit(item.screen.work, s.work).and_then(|r| {
+                                    if r.visible(screens) {
+                                        Some(r)
+                                    } else {
+                                        r.rescue(s.work)
+                                    }
+                                })
+                            }),
                         );
                     }
                 }
@@ -184,6 +241,9 @@ fn remember(backups: &mut Vec<Movement>, m: &Movement) {
     backups.push(next);
 }
 pub fn apply(panel: &Panel, action: Action) -> Result<()> {
+    apply_selected(panel, action, &[])
+}
+pub fn apply_selected(panel: &Panel, action: Action, excluded: &[usize]) -> Result<()> {
     let mut current = scan()?;
     ensure!(current == *panel, "desktop changed, refresh the preview");
     if let Action::Save(i) = action {
@@ -194,7 +254,7 @@ pub fn apply(panel: &Panel, action: Action) -> Result<()> {
         current.slots[i] = current.desktop.windows;
         return local::put("Layouts", &current.slots);
     }
-    let plan = current.preview(action);
+    let plan = current.selected(action, excluded);
     ensure!(!plan.moves.is_empty(), "no matching windows to move");
     let mut backups = current.undo;
     // A minimized or hidden window may reappear, keep its undo record.
@@ -275,6 +335,53 @@ mod tests {
                 h: 600,
             },
         }
+    }
+    #[test]
+    fn rescue_skips_visible_and_partially_visible_windows_on_a_single_monitor() {
+        let mut p = example();
+        p.desktop
+            .windows
+            .extend([window(2, -30), window(3, 1), window(4, 0)]);
+        let plan = p.preview(Action::Rescue(0));
+        assert_eq!(plan.moves.len(), 2);
+        assert_eq!(p.selected(Action::Rescue(0), &[3]).moves.len(), 1);
+        for m in plan.moves {
+            assert_eq!(m.before.frame.w, m.after.w);
+            p.desktop
+                .windows
+                .iter_mut()
+                .find(|w| w.identity == m.before.identity)
+                .unwrap()
+                .frame = m.after;
+        }
+        assert!(p.preview(Action::Rescue(0)).moves.is_empty());
+    }
+    #[test]
+    fn offscreen_in_a_gap_and_oversized_caption() {
+        let mut p = example();
+        let area = Rect {
+            x: 100,
+            y: 1200,
+            w: 960,
+            h: 720,
+        };
+        p.desktop.screens.push(Screen {
+            id: "bottom".into(),
+            primary: false,
+            work: area,
+        });
+        p.desktop.windows.push(window(2, 200));
+        p.desktop.windows[1].frame.w = 1500;
+        let m = p.preview(Action::Rescue(1)).moves.remove(0);
+        assert_eq!((m.after.x, m.after.w), (100, 1500));
+        assert!(m.after.visible(&p.desktop.screens));
+        assert_eq!(p.preview(Action::Move(0, 1)).moves.len(), 1);
+        p.slots[0][0].frame.x = 4000;
+        assert!(
+            p.preview(Action::Recall(0)).moves[0]
+                .after
+                .visible(&p.desktop.screens)
+        );
     }
     fn example() -> Panel {
         let mut p = Panel::default();

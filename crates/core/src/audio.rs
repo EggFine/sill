@@ -66,6 +66,8 @@ pub fn scan() -> Result<Panel> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Output(usize),
+    Roles(usize, usize),
+    LevelBits(usize, u32),
     RestoreOutput,
     Level(usize, u8),
     RestoreLevel(usize),
@@ -102,14 +104,26 @@ impl Panel {
     fn plan(&self, action: Action) -> Result<Plan> {
         let mut next = self.backups.clone();
         let change = match action {
-            Action::Output(_) | Action::RestoreOutput => {
+            Action::Output(_) | Action::Roles(..) | Action::RestoreOutput => {
                 let current = self.state.defaults.clone().context("no default output")?;
                 ensure!(!self.output_conflict(), "default changed outside Sill");
                 let initial = next
                     .output
                     .as_ref()
                     .map_or_else(|| current.clone(), |b| b.original.clone());
-                let target = if let Action::Output(i) = action {
+                let target = if let Action::Roles(console, media) = action {
+                    let endpoint = |i: usize| {
+                        self.state
+                            .outputs
+                            .get(i)
+                            .map(|o| o.id.clone())
+                            .context("output removed")
+                    };
+                    Defaults {
+                        console: endpoint(console)?,
+                        media: endpoint(media)?,
+                    }
+                } else if let Action::Output(i) = action {
                     let id = self
                         .state
                         .outputs
@@ -135,7 +149,7 @@ impl Panel {
                 });
                 Change::Output(current, target)
             }
-            Action::Level(i, _) | Action::RestoreLevel(i) => {
+            Action::Level(i, _) | Action::LevelBits(i, _) | Action::RestoreLevel(i) => {
                 let c = self.state.channels.get(i).context("session ended")?;
                 ensure!(!self.level_conflict(c), "volume changed outside Sill");
                 let initial = next
@@ -144,6 +158,7 @@ impl Panel {
                     .map_or(c.level, |s| f32::from_bits(s.original));
                 let value = match action {
                     Action::Level(_, n) => f32::from(n) / 100.,
+                    Action::LevelBits(_, bits) => f32::from_bits(bits),
                     _ => {
                         ensure!(self.level_saved(c), "no volume backup");
                         initial

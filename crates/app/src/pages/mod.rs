@@ -1,6 +1,7 @@
 //! What each page shows under its title.
 
 pub mod audio;
+pub mod automation;
 pub mod changes;
 pub mod context_menu;
 pub mod files;
@@ -10,6 +11,8 @@ pub mod layouts;
 pub mod open_warning;
 pub mod personalization;
 pub mod profiles;
+pub mod quick;
+pub mod scenes;
 pub mod startup;
 pub mod updates;
 
