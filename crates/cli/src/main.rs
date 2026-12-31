@@ -4,19 +4,27 @@
 
 use std::process::ExitCode;
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
+use sill_core::changes::{self, ResultKind, State};
 use sill_core::context_menu::{self, Presenter, Style};
+use sill_core::folders::Setting;
 use sill_core::{Outcome, explorer, open_warning};
 
 const USAGE: &str = "\
 Usage: sill-cli <command>
 
 Commands:
-  status                         Show how Windows is set now (changes nothing)
+  status                         Show the current settings without writing
+  folders <name> on|off|restore  Set extensions, hidden, this-pc or recent
+  changes                        List Sill backups with their IDs
+  restore <id>                   Restore a single unchanged entry
+  restore all --confirm          Restore all unchanged entries, skipping conflicts
   context-menu classic|modern    Set which context menu opens
-  open-warning ask|quiet         Set whether Windows asks before it opens
-                                 downloaded programs that are not signed
+  open-warning ask               Restore the warning for downloaded programs
+  open-warning quiet --confirm   Skip it even for unknown publishers (unsafe)
   restart-explorer               Restart File Explorer and open its folders again
+
+Exit codes: 0 success, 1 error, 2 usage, 3 administrator prompt cancelled.
 ";
 
 fn main() -> ExitCode {
@@ -24,24 +32,51 @@ fn main() -> ExitCode {
         return code;
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let done = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["status"] => status(),
+    run(&args.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+fn run(args: &[&str]) -> ExitCode {
+    let done = match args {
+        ["status"] => status().map(|_| Outcome::Set),
+        ["changes"] => list().map(|_| Outcome::Set),
+        ["restore", "all", "--confirm"] => restore(None),
+        ["restore", name] if *name != "all" => restore(Some(name)),
+        ["folders", name, action @ ("on" | "off" | "restore")] => {
+            let Some(setting) = Setting::ALL.into_iter().find(|s| s.id() == *name) else {
+                return usage();
+            };
+            let result = match *action {
+                "restore" => setting.restore(),
+                other => setting.set(other == "on"),
+            };
+            result.map(|()| Outcome::Set)
+        }
         ["context-menu", "classic"] => set_context_menu(Style::Classic),
         ["context-menu", "modern"] => set_context_menu(Style::Modern),
-        ["open-warning", "ask"] => set_open_warning(true),
-        ["open-warning", "quiet"] => set_open_warning(false),
-        ["restart-explorer"] => restart_explorer(),
+        ["open-warning", "ask"] => open_warning::set(true),
+        ["open-warning", "quiet", "--confirm"] => open_warning::set(false),
+        ["restart-explorer"] => restart_explorer().map(|_| Outcome::Set),
         ["help" | "--help" | "-h"] => {
             print!("{USAGE}");
-            Ok(())
+            Ok(Outcome::Set)
         }
-        _ => {
-            eprint!("{USAGE}");
-            return ExitCode::from(2);
-        }
+        _ => return usage(),
     };
+    exit_code(done)
+}
+
+fn usage() -> ExitCode {
+    eprint!("{USAGE}");
+    ExitCode::from(2)
+}
+
+fn exit_code(done: Result<Outcome>) -> ExitCode {
     match done {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(Outcome::Set) => ExitCode::SUCCESS,
+        Ok(Outcome::Declined) => {
+            eprintln!("Administrator permission declined. Stopped at this step.");
+            ExitCode::from(3)
+        }
         Err(err) => {
             eprintln!("sill-cli: {err:#}");
             ExitCode::FAILURE
@@ -49,7 +84,93 @@ fn main() -> ExitCode {
     }
 }
 
+fn list() -> Result<()> {
+    let inventory = changes::list();
+    if inventory.items.is_empty() && inventory.errors.is_empty() {
+        println!("No changes by Sill.");
+    }
+    for item in inventory.items {
+        println!(
+            "{}  {} -> {}{}{}",
+            item.id.name(),
+            item.before.id(),
+            item.current.id(),
+            if item.id.needs_admin() {
+                " (admin)"
+            } else {
+                ""
+            },
+            if item.conflict {
+                " (changed outside Sill)"
+            } else {
+                ""
+            }
+        );
+    }
+    for (id, why) in &inventory.errors {
+        eprintln!("{}: {why}", id.name());
+    }
+    ensure!(
+        inventory.errors.is_empty(),
+        "some backups could not be read"
+    );
+    Ok(())
+}
+
+fn restore(name: Option<&str>) -> Result<Outcome> {
+    let mut inventory = changes::list();
+    if let Some(name) = name {
+        inventory.items.retain(|item| item.id.name() == name);
+        if let Some((_, error)) = inventory.errors.iter().find(|(id, _)| id.name() == name) {
+            anyhow::bail!("{name}: {error}");
+        }
+        ensure!(!inventory.items.is_empty(), "no Sill backup for {name}");
+        ensure!(!inventory.items[0].conflict, "{name} changed outside Sill");
+    } else {
+        for (id, why) in &inventory.errors {
+            eprintln!("Skipped {}: {why}", id.name());
+        }
+    }
+    let mut done = 0;
+    let mut declined = false;
+    let mut failed = name.is_none() && !inventory.errors.is_empty();
+    for (id, result) in changes::restore(&inventory.items) {
+        let key = id.name();
+        match result {
+            ResultKind::Restored => {
+                done += 1;
+                println!("Restored {key}.");
+            }
+            ResultKind::Skipped => eprintln!("Skipped {key} (changed outside Sill)."),
+            ResultKind::NotRun => eprintln!("Not run: {key}."),
+            ResultKind::Declined => {
+                declined = true;
+                eprintln!("Cancelled: {key}.");
+            }
+            ResultKind::Failed(why) => {
+                failed = true;
+                eprintln!("Failed {key}: {why}");
+            }
+        }
+    }
+    println!("Restored {done} settings.");
+    match context_menu::status() {
+        Ok(s) if s.restart_pending => println!("Restart File Explorer to finish: restart-explorer"),
+        Err(e) => eprintln!("Could not check the Explorer restart status: {e:#}"),
+        _ => {}
+    }
+    if declined {
+        return Ok(Outcome::Declined);
+    }
+    ensure!(!failed, "restore incomplete");
+    Ok(Outcome::Set)
+}
+
 fn status() -> Result<()> {
+    println!("File Explorer");
+    for s in Setting::ALL {
+        println!("  {:18} {}", s.id(), State::switch(s.status()?).id());
+    }
     let menu = context_menu::status()?;
     let style = match menu.style {
         Style::Modern => "modern (Windows 11)",
@@ -67,42 +188,32 @@ fn status() -> Result<()> {
         "  Explorer elevated  {}",
         if menu.explorer_elevated { "yes" } else { "no" }
     );
+    println!("  restart pending    {}", menu.restart_pending);
     let warning = open_warning::status()?;
     println!("Open File warning");
     println!(
-        "  downloaded programs  {}",
-        if warning.asks {
-            "asks first"
+        "  downloaded programs  {}{}",
+        warning.state().id(),
+        if warning.managed {
+            " (managed by policy)"
         } else {
-            "opens without asking"
+            ""
         }
     );
     Ok(())
 }
 
-fn set_context_menu(style: Style) -> Result<()> {
-    if context_menu::status()?.style == style {
-        println!("It is set that way already.");
-        return Ok(());
+fn set_context_menu(style: Style) -> Result<Outcome> {
+    let result = context_menu::set(style)?;
+    if result == Outcome::Set && context_menu::status()?.restart_pending {
+        println!("Restart File Explorer to finish: restart-explorer");
     }
-    match context_menu::set(style)? {
-        Outcome::Set => println!("Set. It shows once File Explorer restarts: restart-explorer"),
-        Outcome::Declined => println!("Not changed: it needs administrator rights."),
-    }
-    Ok(())
-}
-
-fn set_open_warning(asks: bool) -> Result<()> {
-    match open_warning::set(asks)? {
-        Outcome::Set => println!("Set."),
-        Outcome::Declined => println!("Not changed: it needs administrator rights."),
-    }
-    Ok(())
+    Ok(result)
 }
 
 fn restart_explorer() -> Result<()> {
     let running = explorer::look()?;
-    anyhow::ensure!(
+    ensure!(
         !running.busy,
         "File Explorer is copying, moving or deleting files; wait until it is done"
     );
@@ -112,4 +223,28 @@ fn restart_explorer() -> Result<()> {
         println!("Could not open again: {folder}");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancellation_is_distinct_from_failure_and_success() {
+        assert_eq!(exit_code(Ok(Outcome::Declined)), ExitCode::from(3));
+        assert_eq!(exit_code(Ok(Outcome::Set)), ExitCode::SUCCESS);
+        assert_eq!(exit_code(Err(anyhow::anyhow!("failed"))), ExitCode::FAILURE);
+    }
+
+    #[test]
+    fn unsafe_or_unknown_requests_stop_before_accessing_windows() {
+        for args in [
+            &["restore", "all"][..],
+            &["open-warning", "quiet"],
+            &["folders", "bad", "on"],
+            &["folders", "hidden", "bad"],
+        ] {
+            assert_eq!(run(args), ExitCode::from(2));
+        }
+    }
 }

@@ -1,48 +1,71 @@
 # Sill
 
-Windows 工具箱。Rust + GPUI Kit + [neo-ui](https://github.com/EggFine/neo-ui)。
+轻量的 Windows 工具箱，用 Rust、GPUI Kit 和 [neo-ui](https://github.com/EggFine/neo-ui) 构建。支持中文、英文和明暗主题。
 
-> [!NOTE]
-> 还在早期开发，暂时没有安装包，需要自己编译。它会修改注册表，修改前会备份，可以还原。
+## 下载和使用
 
-## 现状
+正式版可从 [GitHub Releases](https://github.com/EggFine/sill/releases) 下载。试用预览版时，在 [Windows 构建记录](https://github.com/EggFine/sill/actions/workflows/windows.yml) 中选取通过检查的版本，登录 GitHub 后下载 **Sill-windows-x64**。解压后运行 `sill.exe` 打开桌面程序。命令行工具为 `sill-cli.exe`。压缩包附带两个程序的 SHA-256 校验值、说明和许可证。
 
-| 工具 | 查看状态 | 切换与还原 |
-| :-- | :-- | :-- |
-| 右键菜单（Windows 11 新菜单 / 经典菜单） | 可用 | 可用 |
-| 打开文件警告（打开下载的、没有签名的程序时的询问） | 可用 | 可用 |
+这是早期预览版。建议先在测试账户上试用。程序平时以普通用户权限运行，设置需要管理员授权时才会单独询问。删除程序不会自动还原系统设置，请先在「我的修改」中还原需要撤销的项目。
 
-## 结构
+| 页面 | 功能 |
+| --- | --- |
+| 资源管理器 | 显示文件扩展名、显示隐藏文件、默认打开「此电脑」、在主页显示最近使用的文件 |
+| 右键菜单 | 切换 Windows 11 新菜单和经典菜单，显示生效范围，按需重启资源管理器 |
+| 打开文件警告 | 显示下载程序的询问状态，区分部分生效和系统策略管理 |
+| 我的修改 | 查看原值、当前值和权限范围，逐项还原或确认后批量还原 |
 
-| crate | 内容 |
-| :-- | :-- |
-| `crates/core` | 每个工具一个模块：检测、应用、还原。不依赖界面 |
-| `crates/cli` | 命令行 `sill-cli` |
-| `crates/app` | 桌面程序 `sill` |
+> [!WARNING]
+> 建议保留 Windows 的打开文件警告。跳过警告会让来自未知发布者的 .exe、.msi、.bat 和 .cmd 文件也能直接运行。界面会要求额外确认，系统策略管理的选项不可更改。
 
-## 修改系统的方式
+## 生效与还原
 
-- 修改前先备份原值，还原时写回同样的类型和内容。备份在注册表的 `Software\Sill\Backup`：改整台电脑的设置时在 `HKLM`，改当前用户的设置时在 `HKCU`；还原后自动删除。
-- 需要管理员权限时，程序以管理员身份再启动自己一次，只做一个写死的步骤，然后退出。
-- 重启资源管理器前先询问，重启后重新打开原来的文件夹。
+- 资源管理器的四个选项仅修改当前账户。已打开的文件夹可能需要刷新，启动位置在打开新窗口时生效。遇到不认识的值（如其他启动位置）会保留原值。
+- 右键菜单需要重启资源管理器。Sill 会记住当前桌面的待重启状态。重启会中断文件操作，请等复制、移动或删除结束。确认后 Sill 会尝试在独立窗口中重新打开原有文件夹。
+- 备份保存在注册表的 Software\Sill\Backup 下。当前用户的备份在 HKCU，需要管理员权限写回的备份在 HKLM。还原后清理相应备份。原来没有值的选项会恢复到没有值的状态。
+- 「我的修改」只展示 Sill 有备份的设置。旧版本未留下备份的改动无法追溯。有备份读取失败时会单独报告，其他项目仍可还原。发生冲突时保留备份，批量还原会跳过这些项目。取消授权或出现错误会停止后续操作，已完成的还原保留。还原后可以逐项查看结果。
+
+## 命令行
+
+在解压目录的 PowerShell 中运行以下命令。前两条仅读取状态，其余命令是可单独使用的示例。
+
+```powershell
+.\sill-cli.exe status
+.\sill-cli.exe changes
+.\sill-cli.exe folders extensions on
+.\sill-cli.exe folders hidden on
+.\sill-cli.exe folders this-pc on
+.\sill-cli.exe folders recent off
+.\sill-cli.exe restore extensions
+.\sill-cli.exe restore all --confirm
+```
+
+`folders` 支持 `on`、`off` 和 `restore`。单项还原使用 `changes` 所列的 ID。完整选项见 `sill-cli.exe --help`。退出码 0 表示操作完成，1 表示失败，2 表示参数错误，3 表示取消管理员授权。
 
 ## 开发
 
-需要 Rust 1.100 以上、MSVC 和 Windows SDK。在 PowerShell 或 CMD 里运行：
+需要 Rust 1.100 以上、MSVC 和 Windows SDK。在 PowerShell 或 CMD 中运行以下命令。Git Bash 自带的 /usr/bin/link 可能会遮蔽 MSVC 的 link.exe。
 
 ```powershell
-cargo run -p sill                                  # 打开程序
-cargo run -p sill -- --lang=en --dark --page=about # 指定语言、明暗和页面
-cargo run -p sill-cli -- status                    # 命令行查看状态
-cargo run -p sill-cli -- context-menu classic      # 切换菜单：classic 或 modern
-cargo run -p sill-cli -- open-warning quiet        # 打开下载的程序时：quiet 不问，ask 询问
-cargo run -p sill-cli -- restart-explorer          # 重启资源管理器，并重新打开文件夹
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-cargo build -p sill --profile dist                 # 发布版，在 target/dist
+cargo run -p sill
+cargo run -p sill -- --lang=en --dark --page=folders
+cargo run -p sill -- --lang=zh-CN --light --page=changes
+cargo run -p sill-cli -- status
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo build --workspace --profile dist --locked
 ```
 
-在 Git Bash 里编译时，它自带的 `/usr/bin/link` 会挡住 MSVC 的 `link.exe`，链接会失败；换用 PowerShell，或把 MSVC 的 `bin` 目录放到 PATH 最前面。
+核心库在 [crates/core](crates/core)，每个工具独立检测、应用、还原，不依赖界面。[桌面程序](crates/app) 与 [命令行](crates/cli) 共用核心库。测试使用模拟工具和 HKCU\Software\SillTest 下的临时键。发布构建在 target/dist 目录。
+
+## 发布检查
+
+1. 在 Windows 11 测试账户上分别用普通权限和管理员权限启动。确认查询状态不会写入备份，修改后重开程序仍能还原，包括原先未设置的值。
+2. 在普通账户中取消一次管理员授权，核对已完成、已取消和未执行的项目。再用另一个管理员授权，确认只修改目标账户的设置。
+3. 通过 Windows 设置改动有备份的项目，核对冲突提示。在有组策略的环境中确认受管项不可修改。
+4. 用测试文件检查复制期间的重启提示，等复制结束后再确认重启，核对文件夹窗口和待重启状态。
+5. 推送与工作区版本匹配的版本标签，例如 `v0.2.0`。Windows 检查通过后，工作流生成附带 ZIP 和 SHA-256 的 Release 草稿。审核下载和说明后再发布。
 
 ## 许可证
 

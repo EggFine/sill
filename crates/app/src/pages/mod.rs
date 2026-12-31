@@ -1,6 +1,8 @@
 //! What each page shows under its title.
 
+pub mod changes;
 pub mod context_menu;
+pub mod folders;
 pub mod open_warning;
 
 use gpui_kit::{AppContext as _, Context, Task, Window};

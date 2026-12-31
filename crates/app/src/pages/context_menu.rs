@@ -18,7 +18,6 @@ use crate::app_text;
 pub struct Tool {
     pub status: fn() -> Result<Status>,
     pub set: fn(Style) -> Result<Outcome>,
-    pub desktop: fn() -> Option<u32>,
     pub look: fn() -> Result<Running>,
     pub restart: fn() -> Result<Restarted>,
 }
@@ -27,7 +26,6 @@ impl Tool {
     pub const WINDOWS: Tool = Tool {
         status: context_menu::status,
         set: context_menu::set,
-        desktop: explorer::desktop_process,
         look: explorer::look,
         restart: explorer::restart,
     };
@@ -50,17 +48,9 @@ struct Failure {
     why: SharedString,
 }
 
-/// The menu Explorer opens: the one that was set when it started.
-#[derive(Clone, Copy)]
-struct Shown {
-    desktop: Option<u32>,
-    style: Style,
-}
-
 pub struct ContextMenuPage {
     tool: Tool,
     status: Option<Status>,
-    shown: Option<Shown>,
     work: Work,
     failure: Option<Failure>,
     /// What runs in the background; a new one drops the one before.
@@ -79,7 +69,6 @@ impl ContextMenuPage {
         let mut page = Self {
             tool,
             status: None,
-            shown: None,
             work: Work::Idle,
             failure: None,
             task: None,
@@ -89,27 +78,19 @@ impl ContextMenuPage {
         page
     }
 
-    fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let tool = self.tool;
-        let read = move || ((tool.desktop)(), (tool.status)());
-        self.task = Some(in_background(
-            window,
-            cx,
-            read,
-            |this, (desktop, status), _, _| {
-                this.heard(desktop, status);
-            },
-        ));
+    pub fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.work != Work::Idle {
+            return;
+        }
+        let read = self.tool.status;
+        self.task = Some(in_background(window, cx, read, |this, status, _, _| {
+            this.heard(status);
+        }));
     }
 
-    fn heard(&mut self, desktop: Option<u32>, status: Result<Status>) {
+    fn heard(&mut self, status: Result<Status>) {
         match status {
             Ok(status) => {
-                // An Explorer not met before started with what is set.
-                if self.shown.is_none_or(|shown| shown.desktop != desktop) {
-                    let style = status.style;
-                    self.shown = Some(Shown { desktop, style });
-                }
                 self.status = Some(status);
                 self.failure.take_if(|failure| failure.what == "read");
             }
@@ -126,14 +107,14 @@ impl ContextMenuPage {
         self.work = Work::Setting(style);
         self.failure = None;
         let tool = self.tool;
-        let set = move || ((tool.set)(style), (tool.desktop)(), (tool.status)());
+        let set = move || ((tool.set)(style), (tool.status)());
         self.task = Some(in_background(
             window,
             cx,
             set,
-            |this, (set, desktop, status), window, cx| {
+            |this, (set, status), window, cx| {
                 this.work = Work::Idle;
-                this.heard(desktop, status);
+                this.heard(status);
                 match set {
                     Ok(Outcome::Set) => {}
                     Ok(Outcome::Declined) => {
@@ -191,14 +172,14 @@ impl ContextMenuPage {
     fn restart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.work = Work::Restarting;
         let tool = self.tool;
-        let restart = move || ((tool.restart)(), (tool.desktop)(), (tool.status)());
+        let restart = move || ((tool.restart)(), (tool.status)());
         self.task = Some(in_background(
             window,
             cx,
             restart,
-            |this, (restarted, desktop, status), window, cx| {
+            |this, (restarted, status), window, cx| {
                 this.work = Work::Idle;
-                this.heard(desktop, status);
+                this.heard(status);
                 match restarted {
                     Ok(Restarted { lost }) if lost.is_empty() => {}
                     Ok(Restarted { lost }) => {
@@ -215,8 +196,7 @@ impl ContextMenuPage {
 
     /// Whether Explorer still opens another menu than the one that is set.
     fn needs_restart(&self) -> bool {
-        let set = self.status.map(|status| status.style);
-        self.shown.map(|shown| shown.style) != set
+        self.status.is_some_and(|s| s.restart_pending)
     }
 
     fn render_setting(&self, status: Status, cx: &mut Context<Self>) -> Div {
@@ -259,6 +239,11 @@ impl ContextMenuPage {
             (
                 app_text!("context_menu.scope.machine"),
                 app_text!("context_menu.scope.note_machine"),
+            )
+        } else if status.affects_machine {
+            (
+                app_text!("context_menu.scope.machine"),
+                app_text!("context_menu.scope.note_restore"),
             )
         } else {
             (
