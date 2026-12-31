@@ -44,6 +44,9 @@ Commands:
   scenes forget --confirm        Discard latest scene undo record
   file info PATH                 Inspect file or folder holders and coverage
   file hash PATH                 Compute SHA-256 locally
+  file space DIR                 Count files and sum logical sizes by folder
+  file duplicates DIR            Find identical content (read only)
+  file preview DIR FROM TO [--regex]  Preview renames without writing
   file compare FIRST SECOND      Check size and SHA-256 (1 if different)
   layouts                        List displays, windows and layouts
   layouts save 1..3 --confirm    Save a layout
@@ -92,6 +95,16 @@ fn run(args: &[&str]) -> ExitCode {
             "--confirm",
         ] => startup(Some((action, id))).map(|_| Outcome::Set),
         ["profiles", rest @ ..] => return profiles::run(rest),
+        ["file", rest @ ..]
+            if matches!(
+                rest,
+                ["space" | "duplicates", _]
+                    | ["preview", _, _, _]
+                    | ["preview", _, _, _, "--regex"]
+            ) =>
+        {
+            folder_report(rest).map(|_| Outcome::Set)
+        }
         ["file", "info", path] => file_info(path).map(|_| Outcome::Set),
         ["file", "hash", path] => sill_core::files::hash(path.as_ref()).map(|v| {
             println!("{v}");
@@ -768,6 +781,38 @@ fn history() -> Result<()> {
     Ok(())
 }
 
+fn folder_report(args: &[&str]) -> Result<()> {
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let root = std::path::Path::new(args[1]);
+    if args[0] == "preview" {
+        let plan = sill_core::batch::preview(root, args[2], args[3], args.len() == 5, &stop)?;
+        println!("changes={} preview", plan.rows.len());
+        for r in plan.rows {
+            println!("{} -> {}", r.old, r.new);
+        }
+    } else {
+        let r = sill_core::batch::analyze(root, args[0] == "duplicates", &stop)?;
+        println!(
+            "files={} bytes={} skipped={} truncated={} groups={}",
+            r.files,
+            r.bytes,
+            r.skipped,
+            r.truncated,
+            r.duplicates.len()
+        );
+        if args[0] == "space" {
+            for (name, n) in r.sizes {
+                println!("{n} {}", if name.is_empty() { "." } else { &name });
+            }
+        }
+        for (i, (n, names)) in r.duplicates.iter().enumerate() {
+            for path in names {
+                println!("#{} {n} {}", i + 1, path.display());
+            }
+        }
+    }
+    Ok(())
+}
 fn status() -> Result<()> {
     println!("File Explorer");
     for s in Setting::ALL {

@@ -10,10 +10,14 @@
 
 pub mod audio;
 pub mod automation;
+pub mod batch;
 pub mod changes;
+pub mod clipboard;
 pub mod context_menu;
+pub mod controls;
 mod enhancements;
 pub mod explorer;
+pub mod file_menu;
 pub mod files;
 pub mod folders;
 pub mod home;
@@ -23,9 +27,11 @@ pub mod open_warning;
 pub mod personalization;
 pub mod profiles;
 pub mod quick;
+pub mod recovery;
 pub mod scenes;
 pub mod special;
 pub mod startup;
+pub mod studio;
 mod sys;
 pub mod updates;
 

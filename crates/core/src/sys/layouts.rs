@@ -60,6 +60,9 @@ unsafe extern "system" fn collect_screen(h: HMONITOR, _: HDC, _: *mut RECT, data
     BOOL(1)
 }
 fn describe(h: HWND) -> Option<Window> {
+    identify(h, false)
+}
+pub(super) fn identify(h: HWND, allow_zoom: bool) -> Option<Window> {
     let mut pid = 0;
     let mut bounds = RECT::default();
     let mut cloak = 0u32;
@@ -69,7 +72,7 @@ fn describe(h: HWND) -> Option<Window> {
     let (screen, len) = unsafe {
         if !IsWindowVisible(h).as_bool()
             || IsIconic(h).as_bool()
-            || IsZoomed(h).as_bool()
+            || (!allow_zoom && IsZoomed(h).as_bool())
             || IsHungAppWindow(h).as_bool()
             || GetWindow(h, GW_OWNER).is_ok()
             || GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0
@@ -401,6 +404,15 @@ mod tests {
         let m = &plan.moves[0];
         assert!(!m.before.frame.visible(&panel.desktop.screens));
         assert_eq!(m.before.identity.pid, child.0.id());
+        // Exercise the real topmost flag only on our own isolated fixture.
+        let id = &m.before.identity;
+        let pin = crate::sys::controls::set;
+        assert_eq!(crate::sys::controls::pinned(id), Some(false));
+        pin(id, true)?;
+        assert_eq!(crate::sys::controls::pinned(id), Some(true));
+        assert!(pin(id, true).is_err());
+        pin(id, false)?;
+        assert_eq!(crate::sys::controls::pinned(id), Some(false));
         assert!(
             panel
                 .selected(Action::Rescue(0), &[m.before.identity.hwnd])

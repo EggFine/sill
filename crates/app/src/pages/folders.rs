@@ -32,26 +32,17 @@ pub struct FoldersPage {
     setting: Option<(Setting, bool)>,
     failure: Option<SharedString>,
     task: Option<Task<()>>,
-    _activation: Subscription,
 }
 
 impl FoldersPage {
-    pub fn new(tool: Tool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let activation = cx.observe_window_activation(window, |this, window, cx| {
-            if window.is_window_active() {
-                this.read(window, cx);
-            }
-        });
-        let mut page = Self {
+    pub fn new(tool: Tool) -> Self {
+        Self {
             tool,
             values: Vec::new(),
             setting: None,
             failure: None,
             task: None,
-            _activation: activation,
-        };
-        page.read(window, cx);
-        page
+        }
     }
 
     pub fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {

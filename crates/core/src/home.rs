@@ -18,6 +18,7 @@ pub struct Preferences {
 pub enum Command {
     Pin(Option<String>),
     Favorite(String),
+    Raise(String),
     ClearHistory,
     Updates(bool),
 }
@@ -26,6 +27,16 @@ pub fn preferences() -> Result<Preferences> {
 }
 fn modify(p: &mut Preferences, c: Command) -> Result<()> {
     match c {
+        Command::Raise(key) => {
+            let i = p
+                .favorites
+                .iter()
+                .position(|s| *s == key)
+                .ok_or_else(|| anyhow::anyhow!("favorite missing"))?;
+            if i > 0 {
+                p.favorites.swap(i - 1, i);
+            }
+        }
         Command::Favorite(key) => {
             ensure!(
                 key.len() <= 64
@@ -209,6 +220,11 @@ mod tests {
             modify(&mut p, Command::Favorite("task-view".into()))?;
         }
         assert!(p.favorites.is_empty());
+        modify(&mut p, Command::Favorite("studio".into()))?;
+        modify(&mut p, Command::Favorite("batch".into()))?;
+        modify(&mut p, Command::Raise("batch".into()))?;
+        assert_eq!(p.favorites, ["batch", "studio"]);
+        assert!(modify(&mut p, Command::Raise("missing".into())).is_err());
         assert!(modify(&mut p, Command::Favorite("../x".into())).is_err());
         let mut events = vec![];
         for i in 0..100 {

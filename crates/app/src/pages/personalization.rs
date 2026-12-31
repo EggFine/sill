@@ -55,17 +55,11 @@ pub struct PersonalizationPage {
     options: Vec<(Setting, Options)>,
     chinese: bool,
     task: Option<Task<()>>,
-    _activation: Subscription,
 }
 
 impl PersonalizationPage {
-    pub fn new(group: Group, tool: Tool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let activation = cx.observe_window_activation(window, |this, window, cx| {
-            if window.is_window_active() {
-                this.read(window, cx);
-            }
-        });
-        let mut page = Self {
+    pub fn new(group: Group, tool: Tool) -> Self {
+        Self {
             group,
             extra: None,
             extra_error: None,
@@ -78,10 +72,7 @@ impl PersonalizationPage {
             chinese: neo_i18n::is_zh(),
             options: Vec::new(),
             task: None,
-            _activation: activation,
-        };
-        page.read(window, cx);
-        page
+        }
     }
 
     pub fn open_group(&mut self, group: Group, w: &mut Window, cx: &mut Context<Self>) {

@@ -27,3 +27,12 @@ pub(crate) fn put<T: Serialize + ?Sized>(name: &str, data: &T) -> Result<()> {
     );
     Ok(())
 }
+
+pub(crate) fn clear(name: &str) -> Result<()> {
+    registry::delete_value(User, KEY, name)?;
+    ensure!(
+        registry::read(User, KEY, name)?.is_none(),
+        "record still present"
+    );
+    Ok(())
+}

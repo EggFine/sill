@@ -127,6 +127,14 @@ impl Render for AudioPage {
                 ),
             );
         }
+        if let Some(action) = panel.previous() {
+            body = body.child(self.button(
+                "audio-previous".into(),
+                app_text!("control.previous"),
+                action,
+                cx,
+            ));
+        }
         let mut outputs = inset(cx).w_full().flex().flex_col().gap_2();
         for (i, output) in state.outputs.iter().enumerate() {
             if i > 0 {

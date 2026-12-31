@@ -15,6 +15,17 @@ function Invoke-SillCheck([string[]] $Arguments, [int] $Expected = 0) {
 }
 try {
     $env:LOCALAPPDATA = $temp.FullName
+    $work = New-Item -ItemType Directory -Path (Join-Path $temp.FullName 'folder check')
+    foreach ($leaf in 'a.txt','b.txt','c.dat') {
+        [IO.File]::WriteAllText((Join-Path $work.FullName $leaf), $(if ($leaf -eq 'c.dat') { 'different' } else { 'same' }))
+    }
+    $report = @(Invoke-SillCheck @('file','space',$work.FullName))
+    $dupes = @(Invoke-SillCheck @('file','duplicates',$work.FullName))
+    $names = @(Invoke-SillCheck @('file','preview',$work.FullName,'^(.)\.txt$','copy-$1.txt','--regex'))
+    if ($report[0] -notmatch 'files=3 bytes=17 ' -or $dupes[0] -notmatch 'groups=1$' -or $names[0] -ne 'changes=2 preview' -or !(Test-Path (Join-Path $work.FullName 'a.txt'))) {
+        throw 'Folder preview or comparison changed'
+    }
+    Write-Host 'Verified folder sizes, duplicate groups and read-only regex preview.'
     $file = Join-Path $temp.FullName 'profile.json'
     $name = 'Sill 验收'
     $null = Invoke-SillCheck @('profiles','save',$name,'extensions','hidden')

@@ -44,7 +44,7 @@ function Wait-SillWindow($App, $Arguments) {
 }
 
 $directory = New-Item -ItemType Directory -Force -Path $Output
-foreach ($page in 'folders','changes','automation','quick','scenes','about','context_menu','open_warning','files','layouts','audio','home','advanced','views','extensions','search-content','tips','startup','quiet','profiles','desktop','taskbar','appearance','mouse') {
+foreach ($page in 'folders','recovery','batch','clipboard','studio','changes','automation','quick','scenes','about','context_menu','open_warning','files','layouts','audio','home','advanced','views','extensions','search-content','tips','startup','quiet','profiles','desktop','taskbar','appearance','mouse') {
     foreach ($language in 'zh-CN','en') {
         foreach ($theme in 'light','dark') {
             $arguments = @("--page=$page", "--lang=$language", "--$theme")
@@ -57,10 +57,15 @@ foreach ($page in 'folders','changes','automation','quick','scenes','about','con
             if ($page -in 'search-content','tips') {
                 $arguments = @("--page=quiet", "--group=$page", "--lang=$language", "--$theme")
             }
+            $clock = [Diagnostics.Stopwatch]::StartNew()
             $app = Start-Process -FilePath $Program -ArgumentList $arguments -PassThru
             try {
                 Write-Host "Opening $page $language $theme"
                 $window = Wait-SillWindow $app $arguments
+                # Includes the one-second stability interval above. This is
+                # process private memory at capture time, not idle usage.
+                $app.Refresh()
+                Write-Host ("Stable {0} {1} {2} elapsedMs={3} privateKiB={4}" -f $page, $language, $theme, $clock.ElapsedMilliseconds, [math]::Round($app.PrivateMemorySize64 / 1KB))
                 $image = [Drawing.Bitmap]::new($window.Width, $window.Height, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
                 try {
                     $graphics = [Drawing.Graphics]::FromImage($image)

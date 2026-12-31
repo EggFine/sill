@@ -15,6 +15,7 @@ pub enum Page {
     Startup,
     Audio,
     Layouts,
+    Studio,
     Files,
     Scenes,
     Quick,
@@ -23,12 +24,15 @@ pub enum Page {
     OpenWarning,
     Profiles,
     Changes,
+    Clipboard,
+    Batch,
+    Recovery,
     About,
 }
 
 impl Page {
     /// Every page, in the sidebar's order.
-    pub const ALL: [Page; 17] = [
+    pub const ALL: [Page; 21] = [
         Page::Home,
         Page::Quick,
         Page::Folders,
@@ -38,6 +42,7 @@ impl Page {
         Page::Startup,
         Page::Audio,
         Page::Layouts,
+        Page::Studio,
         Page::Files,
         Page::Scenes,
         Page::Automation,
@@ -45,12 +50,19 @@ impl Page {
         Page::OpenWarning,
         Page::Profiles,
         Page::Changes,
+        Page::Clipboard,
+        Page::Batch,
+        Page::Recovery,
         Page::About,
     ];
 
     /// Its id: in element ids, dictionary keys and `--page=`.
     pub fn id(self) -> &'static str {
         match self {
+            Page::Studio => "studio",
+            Page::Clipboard => "clipboard",
+            Page::Batch => "batch",
+            Page::Recovery => "recovery",
             Page::Home => "home",
             Page::Folders => "folders",
             Page::Advanced => "advanced",
@@ -77,6 +89,10 @@ impl Page {
 
     pub fn icon(self) -> IconName {
         match self {
+            Page::Studio => IconName::Monitor,
+            Page::Clipboard => IconName::BookmarkCheck,
+            Page::Batch => IconName::FolderOpen,
+            Page::Recovery => IconName::Undo,
             Page::Home => IconName::House,
             Page::Folders => IconName::FolderOpen,
             Page::Advanced => IconName::PanelLeft,

@@ -162,14 +162,18 @@ fn zone_stream(path: &Path) -> PathBuf {
 // WinHTTP returns raw bytes. Preserve the Internet zone on the newly
 // created ZIP so Windows can apply its usual checks when it is unpacked.
 #[cfg(windows)]
-fn mark_download(path: &Path, release: &Release) -> Result<()> {
-    let zone = zone_stream(path);
+fn expected_mark(release: &Release) -> String {
     let url = format!(
         "{RELEASES}/download/v{}/{}",
         release.version(),
         release.name()
     );
-    let mark = format!("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={url}\r\n");
+    format!("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={url}\r\n")
+}
+#[cfg(windows)]
+fn mark_download(path: &Path, release: &Release) -> Result<()> {
+    let zone = zone_stream(path);
+    let mark = expected_mark(release);
     fs::write(&zone, &mark).context("could not mark download origin")?;
     ensure!(
         fs::read_to_string(zone)? == mark,
@@ -192,6 +196,15 @@ fn stage(
                 && files::hash(&dest)? == release.sha256,
             "existing file failed verification, move it aside first"
         );
+        #[cfg(windows)]
+        {
+            let mark = fs::read_to_string(zone_stream(&dest))
+                .context("cached archive has no origin mark")?;
+            ensure!(
+                mark == expected_mark(release),
+                "cached archive origin changed"
+            );
+        }
         return Ok(dest);
     }
     let bytes = download()?;
@@ -311,6 +324,14 @@ mod tests {
             assert!(mark.contains(&format!("HostUrl={RELEASES}/download/v1.10.0/{}", r.name())));
         }
         assert_eq!(stage(&dir, &r, || panic!("already cached"))?, path);
+        #[cfg(windows)]
+        {
+            fs::write(
+                zone_stream(&path),
+                format!("{}ZoneId=0\r\n", expected_mark(&r)),
+            )?;
+            assert!(stage(&dir, &r, || panic!("must not redownload")).is_err());
+        }
         fs::write(&path, b"other")?;
         assert!(stage(&dir, &r, || panic!("must not replace")).is_err());
         assert_eq!(fs::read(&path)?, b"other");

@@ -43,6 +43,7 @@ pub struct FilesPage {
     input: Option<Entity<InputState>>,
     info: Option<Info>,
     hash: Option<String>,
+    start_hash: bool,
     compared: Option<(PathBuf, bool)>,
     error: Option<SharedString>,
     copied: bool,
@@ -56,6 +57,7 @@ impl FilesPage {
             input: None,
             info: None,
             hash: None,
+            start_hash: false,
             compared: None,
             error: None,
             copied: false,
@@ -77,6 +79,10 @@ impl FilesPage {
         if let Some(info) = &self.info {
             self.run(Job::Inspect(info.source.clone()), w, cx);
         }
+    }
+    pub fn open_path(&mut self, path: PathBuf, hash: bool, w: &mut Window, cx: &mut Context<Self>) {
+        self.start_hash = hash;
+        self.run(Job::Inspect(path), w, cx);
     }
     fn paste(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let Some(input) = &self.input else {
@@ -157,10 +163,17 @@ impl FilesPage {
                 Job::Hash(p) => (tool.hash)(&p).map(Output::Hash),
                 Job::Compare(a, b) => (tool.compare)(&a, &b).map(|same| Output::Compared(b, same)),
             },
-            |this, out, _, _| {
+            |this, out, w, cx| {
                 this.busy = false;
+                let requested = std::mem::take(&mut this.start_hash);
                 match out {
-                    Ok(Output::Info(i)) => this.info = Some(i),
+                    Ok(Output::Info(i)) => {
+                        let path = i.source.clone();
+                        this.info = Some(i);
+                        if requested {
+                            this.run(Job::Hash(path), w, cx);
+                        }
+                    }
                     Ok(Output::Hash(s)) => this.hash = Some(s),
                     Ok(Output::Compared(p, same)) => this.compared = Some((p, same)),
                     Err(e) => this.error = Some(format!("{e:#}").into()),

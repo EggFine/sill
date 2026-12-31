@@ -13,13 +13,41 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  recovery:
+    title:
+      en: "Restore center"
+      zh-CN: "恢复中心"
+    summary:
+      en: "Review changes by tool or restore Sill preferences after an upgrade."
+      zh-CN: "按工具查看可撤销的修改，或在升级后恢复 Sill 偏好。"
+  batch:
+    title:
+      en: "Folder tools"
+      zh-CN: "文件夹工具"
+    summary:
+      en: "Preview file renames, measure folders or compare file contents."
+      zh-CN: "预览批量重命名，分析空间占用，查找内容相同的文件。"
+  clipboard:
+    title:
+      en: "Clipboard"
+      zh-CN: "剪贴板"
+    summary:
+      en: "Keep a temporary, searchable list of copied text on this PC."
+      zh-CN: "在本机临时保留复制过的文本，支持搜索和固定。"
+  studio:
+    title:
+      en: "Layout library"
+      zh-CN: "布局库"
+    summary:
+      en: "Drag windows on the map or match a saved layout to your current displays."
+      zh-CN: "拖动示意图中的窗口，或将保存的布局匹配到当前屏幕。"
   automation:
     title:
-      en: "Device suggestions"
-      zh-CN: "设备联动"
+      en: "Scene rules"
+      zh-CN: "场景联动"
     summary:
-      en: "Suggest a scene when the set of connected displays or playback devices matches."
-      zh-CN: "显示器或播放设备的连接组合匹配时，推荐对应场景。"
+      en: "Review scenes suggested by displays, playback devices, time or open apps."
+      zh-CN: "按显示器、播放设备、时段或打开的应用推荐场景。"
   quick:
     title:
       en: "Quick actions"
@@ -1352,7 +1380,7 @@ automation:
     zh-CN: "正在等待连续两次匹配…"
   no_match:
     en: "No scene matches this setup."
-    zh-CN: "当前设备组合没有匹配的场景。"
+    zh-CN: "当前没有匹配的场景。"
   condition:
     en: "Remember current connections"
     zh-CN: "记住当前连接组合"
@@ -1392,3 +1420,443 @@ automation:
   active:
     en: "Match · %{name}"
     zh-CN: "匹配 · %{name}"
+
+studio:
+  now:
+    en: "Current desktop"
+    zh-CN: "当前桌面"
+  name:
+    en: "Name for saving, renaming or copying"
+    zh-CN: "保存、重命名或复制时使用的名称"
+  save:
+    en: "Save as new"
+    zh-CN: "另存为"
+  rename:
+    en: "Rename"
+    zh-CN: "重命名"
+  copy:
+    en: "Duplicate"
+    zh-CN: "复制"
+  star:
+    en: "Favorite"
+    zh-CN: "收藏"
+  unstar:
+    en: "Unfavorite"
+    zh-CN: "取消收藏"
+  delete:
+    en: "Delete layout"
+    zh-CN: "删除布局"
+  edit:
+    en: "Preview"
+    zh-CN: "预览"
+  select:
+    en: "Select a window below to bring it forward. Drag to move it. Use the display buttons to change screens."
+    zh-CN: "点击下方窗口编号置于最前，拖动调整位置，点击显示器按钮可跨屏移动。"
+  apply:
+    en: "Move %{count} windows"
+    zh-CN: "移动 %{count} 个窗口"
+  confirm:
+    en: "Move only the selected, matched windows to the positions shown? You can undo in Window layouts."
+    zh-CN: "按预览移动已勾选并匹配的窗口？可在「窗口布局」中撤销。"
+  none:
+    en: "No eligible windows. Open a regular window, then refresh."
+    zh-CN: "没有可调整的窗口。请打开普通窗口后刷新。"
+  missing:
+    en: "Skipped · No available matching window"
+    zh-CN: "跳过 · 没有可匹配的窗口"
+  ambiguous:
+    en: "Choose a matching window"
+    zh-CN: "请选择对应的窗口"
+  device:
+    en: "Skipped · Choose a replacement display"
+    zh-CN: "跳过 · 请指定替代显示器"
+  reset:
+    en: "Release match"
+    zh-CN: "取消匹配"
+  done:
+    en: "Saved or applied. Refresh to see later changes."
+    zh-CN: "操作已完成，若桌面有变化请刷新。"
+  reconnect:
+    en: "Displays reconnected. Review a saved layout."
+    zh-CN: "已重新连接显示器，可预览已保存的布局。"
+  detached:
+    en: "Display disconnected. Check for off-screen windows."
+    zh-CN: "显示器已断开，可检查离屏窗口。"
+  change:
+    en: "Display configuration changed. Review your layout."
+    zh-CN: "屏幕组合已变化，可预览布局。"
+  go:
+    en: "Review windows"
+    zh-CN: "查看窗口"
+  help:
+    en: "Choose a display or match a window before applying. Unmatched rows stay in place."
+    zh-CN: "可先指定显示器或匹配窗口，未匹配的项目会跳过。"
+  move:
+    en: "Use selected position"
+    zh-CN: "采用选中位置"
+  saved:
+    en: "Saved layouts"
+    zh-CN: "已保存的布局"
+  namehint:
+    en: "Enter a new name in the field above."
+    zh-CN: "在上方输入新名称。"
+
+control:
+  finish:
+    en: "Done"
+    zh-CN: "完成排序"
+  panel:
+    en: "Control center"
+    zh-CN: "快捷控制中心"
+  open:
+    en: "Open panel"
+    zh-CN: "打开面板"
+  main:
+    en: "Full settings"
+    zh-CN: "完整设置"
+  previous:
+    en: "Previous playback device"
+    zh-CN: "上一次播放设备"
+  keep:
+    en: "Keep screen and PC awake"
+    zh-CN: "保持屏幕和电脑唤醒"
+  min:
+    en: "%{n} min"
+    zh-CN: "%{n} 分钟"
+  end:
+    en: "Stop · %{n} min left"
+    zh-CN: "停止 · 剩余 %{n} 分钟"
+  pin:
+    en: "Pin on top"
+    zh-CN: "窗口置顶"
+  unpin:
+    en: "Unpin"
+    zh-CN: "取消置顶"
+  owned:
+    en: "Pinned by another app"
+    zh-CN: "其他应用已置顶"
+  list:
+    en: "Always on top"
+    zh-CN: "窗口置顶"
+  order:
+    en: "Reorder shortcuts"
+    zh-CN: "排列快捷入口"
+  raise:
+    en: "Move up"
+    zh-CN: "上移"
+  theme:
+    en: "Toggle Sill theme"
+    zh-CN: "切换 Sill 明暗模式"
+  more:
+    en: "Pin a window"
+    zh-CN: "选择要置顶的窗口"
+  none:
+    en: "No eligible window. Switch to an app, then open this panel with a hotkey."
+    zh-CN: "没有可操作的窗口。切换到目标应用后用快捷键打开面板。"
+  failed:
+    en: "Could not open the panel. Try again from Quick actions."
+    zh-CN: "无法打开面板，请从快捷操作重试。"
+
+clip:
+  enable:
+    en: "Remember text until exit"
+    zh-CN: "本次运行记住复制的文本"
+  privacy:
+    en: "Off by default. Up to 50 items in memory. Pinned text lasts until you turn this off or quit. Text may include personal information."
+    zh-CN: "默认关闭。内存中最多 50 条。关闭记录或退出时清除所有内容，包括固定项。文本可能含有隐私信息。"
+  plain:
+    en: "Paste plain text with Ctrl+Alt+V"
+    zh-CN: "用 Ctrl+Alt+V 粘贴纯文本"
+  plain_hint:
+    en: "For native Edit and RichEdit fields. In other apps, copy a row as plain text, then press Ctrl+V. This shortcut is optional for this session."
+    zh-CN: "适用于原生 Edit 和 RichEdit 输入框。其他应用可先复制某条纯文本，再按 Ctrl+V。本次运行可单独开启此快捷键。"
+  ignored:
+    en: "Skip these apps"
+    zh-CN: "不记录以下应用"
+  source:
+    en: "Separate app.exe names with commas. Also skips unknown sources, common password managers and Windows privacy markers. Filtering cannot detect all secrets."
+    zh-CN: "以逗号分隔程序名，例如 bank.exe, chat.exe。自动跳过未知来源、常见密码管理器和带隐私标记的内容。无法识别所有敏感信息。"
+  apply:
+    en: "Save exclusions and clear history"
+    zh-CN: "保存排除项并清空记录"
+  ttl:
+    en: "Expire unpinned items after"
+    zh-CN: "普通记录自动过期"
+  find:
+    en: "Search copied text"
+    zh-CN: "搜索复制过的文本"
+  clear:
+    en: "Clear all"
+    zh-CN: "清空全部"
+  clear_note:
+    en: "Clear all items, including pins? The Windows clipboard is unchanged."
+    zh-CN: "清空含固定项在内的全部记录？Windows 剪贴板内容将保留。"
+  pin:
+    en: "Pin"
+    zh-CN: "固定"
+  unpin:
+    en: "Unpin"
+    zh-CN: "取消固定"
+  copy:
+    en: "Copy plain text"
+    zh-CN: "复制纯文本"
+  copied:
+    en: "Copied as plain text. Press Ctrl+V in the destination app."
+    zh-CN: "已复制为纯文本，请在目标应用按 Ctrl+V。"
+  remove:
+    en: "Remove"
+    zh-CN: "删除"
+  empty:
+    en: "Newly copied text will appear here."
+    zh-CN: "新复制的文本将出现在这里。"
+  off:
+    en: "History is off. Nothing is being collected."
+    zh-CN: "历史记录已关闭，未在采集。"
+  error:
+    en: "Paste unavailable. Check the source and the selected editor."
+    zh-CN: "无法粘贴，请检查复制来源和目标编辑器。"
+  blocked:
+    en: "Could not load exclusions. History and direct paste are disabled."
+    zh-CN: "排除项读取失败，已禁用记录与直接粘贴。"
+  badge:
+    en: "Text history on"
+    zh-CN: "正在记录剪贴板"
+  hotkey:
+    en: "Plain paste is on"
+    zh-CN: "纯文本粘贴已开启"
+
+batch:
+  path:
+    en: "Paste or drop one folder"
+    zh-CN: "粘贴或拖入一个文件夹"
+  duplicates:
+    en: "Find duplicates"
+    zh-CN: "查找重复文件"
+  space:
+    en: "Analyze space"
+    zh-CN: "分析空间"
+  search:
+    en: "Find"
+    zh-CN: "查找"
+  replace:
+    en: "Replace with"
+    zh-CN: "替换为"
+  regex:
+    en: "Regular expression"
+    zh-CN: "正则表达式"
+  help:
+    en: "Rename files in this folder only, including extensions. Use $1 for a capture. Matches are case-sensitive. Up to 256 changes."
+    zh-CN: "仅重命名本层文件，包含扩展名。区分大小写，正则捕获组可用 $1 引用。每次最多 256 项。"
+  hint:
+    en: "Scans up to 20,000 entries. Skips links. Content checks may download cloud files. Equal content can include hard links. No files are deleted."
+    zh-CN: "最多检查 20,000 个条目，跳过链接。读取内容可能触发云盘下载。相同内容也可能来自硬链接，不会删除任何文件。"
+  preview:
+    en: "Preview renames"
+    zh-CN: "预览重命名"
+  apply:
+    en: "Rename %{count} files"
+    zh-CN: "重命名 %{count} 个文件"
+  confirm:
+    en: "Only the listed names will change. Original names, folder paths and checksums stay in local undo history."
+    zh-CN: "只修改列表中的名称。原文件名、文件夹路径和校验值会保存在本机撤销记录中。"
+  undo:
+    en: "Undo latest batch"
+    zh-CN: "撤销最近一批"
+  undo_note:
+    en: "Restore original names in reverse order? Files with changed contents or conflicting names block the operation."
+    zh-CN: "按逆序还原原文件名？内容改变或文件名冲突会阻止操作。"
+  forget:
+    en: "Forget latest"
+    zh-CN: "放弃最近记录"
+  forget_note:
+    en: "Remove the latest undo record? This keeps the files as they are and cannot be undone."
+    zh-CN: "放弃最近一批的撤销信息？文件保持原样，放弃后无法找回记录。"
+  history:
+    en: "Undo history · %{count} batches"
+    zh-CN: "撤销记录 · %{count} 批"
+  status:
+    en: "%{files} files · %{bytes} · %{skip} skipped"
+    zh-CN: "%{files} 个文件 · %{bytes} · 跳过 %{skip} 项"
+  limit:
+    en: "Scan limit reached. Results are incomplete."
+    zh-CN: "已达到扫描上限，结果不完整。"
+  root:
+    en: "Files at this level"
+    zh-CN: "本层文件"
+  none:
+    en: "No matches."
+    zh-CN: "没有匹配项。"
+  menu:
+    en: "Explorer context menu"
+    zh-CN: "资源管理器右键菜单"
+  enable:
+    en: "Add menu items"
+    zh-CN: "添加菜单项"
+  disable:
+    en: "Remove menu items"
+    zh-CN: "移除菜单项"
+  menu_note:
+    en: "Add usage and SHA-256 commands under Show more options for this account. Remove them before moving Sill."
+    zh-CN: "为当前账户在「显示更多选项」中添加占用查询和 SHA-256 命令。移动 Sill 前请先移除。"
+  remove_note:
+    en: "Remove only the entries created by Sill?"
+    zh-CN: "只移除由 Sill 创建的菜单项？"
+  rename:
+    en: "Batch rename"
+    zh-CN: "批量重命名"
+  abort:
+    en: "Stop after this file"
+    zh-CN: "处理完当前文件后停止"
+  busy:
+    en: "Working in the background…"
+    zh-CN: "正在后台处理…"
+  next:
+    en: "Next"
+    zh-CN: "下一页"
+  prev:
+    en: "Previous"
+    zh-CN: "上一页"
+  remaining:
+    en: "Showing %{start}–%{end} of %{all}"
+    zh-CN: "第 %{start}–%{end} 项，共 %{all} 项"
+  finished:
+    en: "Completed"
+    zh-CN: "操作已完成"
+  show:
+    en: "Review latest batch"
+    zh-CN: "查看最近记录"
+
+schedule:
+  title:
+    en: "Time and app rules"
+    zh-CN: "时间与应用规则"
+  hint:
+    en: "Enter local hours like 22:30-07:00 or an app with a visible window like editor.exe. Choose a scene below. App rules take priority over devices, then time. Conflicts pause suggestions."
+    zh-CN: "输入本地时段（如 22:30-07:00）或有可见窗口的程序名（如 editor.exe），再选择下方场景。按应用、设备、时段的顺序匹配，冲突时暂停建议。"
+  bind:
+    en: "Recommend %{name}"
+    zh-CN: "推荐「%{name}」"
+  confirm:
+    en: "Save this suggestion rule?"
+    zh-CN: "保存此推荐规则？"
+  invalid:
+    en: "Use HH:MM-HH:MM or a single executable name such as editor.exe."
+    zh-CN: "请输入 HH:MM-HH:MM 或程序名，例如 editor.exe。"
+  remove:
+    en: "Remove this rule?"
+    zh-CN: "移除此规则？"
+
+restorepoint:
+  point:
+    en: "Sill preferences"
+    zh-CN: "Sill 偏好快照"
+  hint:
+    en: "Save a local checkpoint before switching versions. Includes favorites, update preferences, shortcuts, layouts, scenes and rules. Excludes Windows settings, files and clipboard history."
+    zh-CN: "更换版本前可在本机保存快照。包括收藏、更新偏好、快捷键、布局、场景和规则。不会保存 Windows 设置、文件或剪贴板内容。"
+  save:
+    en: "Save checkpoint"
+    zh-CN: "保存快照"
+  save_note:
+    en: "Replace any previous checkpoint with the current preferences?"
+    zh-CN: "用当前偏好替换已有快照？"
+  swap:
+    en: "Restore checkpoint"
+    zh-CN: "恢复这一份"
+  retry:
+    en: "Resume restore"
+    zh-CN: "继续上次恢复"
+  swap_note:
+    en: "Restore the listed Sill preferences, including any enabled options? Your current preferences become the return point. Restart Sill afterwards."
+    zh-CN: "恢复所列偏好及其启用状态？当前偏好会成为新的回退点。完成后请重启 Sill。"
+  clear:
+    en: "Remove checkpoint"
+    zh-CN: "删除快照"
+  clear_note:
+    en: "Remove this saved checkpoint? Current preferences stay as they are."
+    zh-CN: "删除本地快照？当前偏好保持不变。"
+  saved:
+    en: "Saved with %{version} · %{count} groups differ"
+    zh-CN: "保存版本 %{version} · %{count} 组有差异"
+  done:
+    en: "Preferences restored. Restart Sill for all changes to take effect."
+    zh-CN: "已恢复偏好，重启 Sill 后全部生效。"
+  tools:
+    en: "Undo by tool"
+    zh-CN: "按工具撤销"
+  undo:
+    en: "Review changes in each tool. A backup may no longer match the current app or device."
+    zh-CN: "进入对应工具核对并撤销。应用或设备变动后，原记录可能不再适用。"
+  count:
+    en: "%{n} records"
+    zh-CN: "%{n} 条记录"
+  back:
+    en: "Keep the previous folder. To roll back, undo newer system changes first, remove Explorer entries, quit Sill, then start the previous copy."
+    zh-CN: "请保留旧版本目录。回退时先撤销新版的系统改动、移除新增右键菜单，然后退出 Sill，运行旧版。"
+  group0:
+    en: "Home and updates"
+    zh-CN: "首页与更新"
+  group1:
+    en: "Tray and shortcuts"
+    zh-CN: "托盘与快捷键"
+  group2:
+    en: "Control center order"
+    zh-CN: "快控排列"
+  group3:
+    en: "Layout slots"
+    zh-CN: "旧布局槽位"
+  group4:
+    en: "Layout library"
+    zh-CN: "布局库"
+  group5:
+    en: "Scenes"
+    zh-CN: "场景"
+  group6:
+    en: "Device rules"
+    zh-CN: "设备规则"
+  group7:
+    en: "Application and time rules"
+    zh-CN: "应用与时间规则"
+
+desk:
+  tools:
+    en: "Your tools"
+    zh-CN: "常用工具"
+  custom:
+    en: "Customize"
+    zh-CN: "自定义"
+  finish:
+    en: "Done"
+    zh-CN: "完成"
+  tip:
+    en: "Choose tools below. Move a favorite up with ↑. Search can also pin individual settings."
+    zh-CN: "在下方选择工具。点击 ↑ 调整收藏顺序。搜索时也可收藏单项设置。"
+  work:
+    en: "Arrange windows"
+    zh-CN: "整理窗口"
+  work_hint:
+    en: "Place apps on your displays"
+    zh-CN: "跨屏摆放常用窗口"
+  files:
+    en: "Organize files"
+    zh-CN: "整理文件"
+  files_hint:
+    en: "Space, duplicates and names"
+    zh-CN: "空间、重复项与命名"
+  return:
+    en: "Restore changes"
+    zh-CN: "恢复修改"
+  return_hint:
+    en: "Backups and undo options"
+    zh-CN: "查看备份和撤销入口"
+  moves:
+    en: "Review before applying · Undo in Restore center"
+    zh-CN: "应用前可预览，撤销请前往恢复中心"
+  latest:
+    en: "Quick access"
+    zh-CN: "快捷入口"
+  here:
+    en: "Open Restore center"
+    zh-CN: "打开恢复中心"
+  rules:
+    en: "Review automation"
+    zh-CN: "查看联动建议"

@@ -20,14 +20,26 @@ impl Tool {
         save: automation::save,
     };
 }
+fn dock_label(event: automation::DockEvent) -> SharedString {
+    match event {
+        automation::DockEvent::Removed => app_text!("studio.detached"),
+        automation::DockEvent::Added => app_text!("studio.reconnect"),
+        automation::DockEvent::Swapped => app_text!("studio.change"),
+    }
+}
 pub enum Notice {
+    Dock(SharedString),
+    Layouts(bool),
     Suggested(String),
     Review(String),
     Scenes,
 }
 pub struct AutomationPage {
+    condition: Option<Entity<gpui_kit::base::input::InputState>>,
     tool: Tool,
     data: Panel,
+    dock: automation::DockWatcher,
+    changed: Option<automation::DockEvent>,
     watcher: Watcher,
     busy: bool,
     requested: bool,
@@ -65,8 +77,11 @@ fn names(list: &Option<Vec<(String, String)>>, displays: bool) -> SharedString {
 impl AutomationPage {
     pub fn new(tool: Tool) -> Self {
         Self {
+            condition: None,
             tool,
             data: Panel::default(),
+            dock: Default::default(),
+            changed: None,
             watcher: Watcher::default(),
             busy: false,
             requested: false,
@@ -75,6 +90,9 @@ impl AutomationPage {
             timer: None,
             dismissed: None,
         }
+    }
+    pub fn has_alert(&self) -> bool {
+        self.changed.is_some() || self.suggestion().is_some()
     }
     pub fn suggestion(&self) -> Option<&str> {
         self.watcher.suggestion()
@@ -98,6 +116,8 @@ impl AutomationPage {
             self.requested = true;
             return;
         }
+        self.condition
+            .get_or_insert_with(|| cx.new(|cx| gpui_kit::base::input::InputState::new(w, cx)));
         self.run(None, w, cx);
     }
     fn schedule(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -134,9 +154,20 @@ impl AutomationPage {
                 }
                 match data {
                     Ok(data) => {
-                        if edit || !data.enabled() || this.data.rules() != data.rules() {
+                        if edit
+                            || !data.enabled()
+                            || this.data.rules() != data.rules()
+                            || this.data.triggers != data.triggers
+                        {
                             this.watcher = Watcher::default();
                             this.dismissed = None;
+                        }
+                        if !data.enabled() {
+                            this.dock = Default::default();
+                            this.changed = None;
+                        } else if let Some(event) = this.dock.next_event(&data.devices) {
+                            this.changed = Some(event);
+                            cx.emit(Notice::Dock(dock_label(event)));
                         }
                         this.data = data;
                         if this.data.enabled()
@@ -151,9 +182,71 @@ impl AutomationPage {
                         this.watcher = Watcher::default();
                     }
                 }
-                this.schedule(w, cx);
+                if this.requested {
+                    this.read(w, cx);
+                } else {
+                    this.schedule(w, cx);
+                }
             },
         ));
+    }
+    fn trigger(&self, i: usize, scene: Option<String>, cx: &mut Context<Self>) -> Button {
+        let label = scene.as_ref().map_or_else(
+            || app_text!("automation.remove"),
+            |name| app_text!("schedule.bind", name = name.clone()),
+        );
+        let id = if scene.is_some() {
+            "rule-add"
+        } else {
+            "rule-delete"
+        };
+        Button::new((id, i))
+            .small()
+            .outline()
+            .label(label.clone())
+            .disabled(self.busy)
+            .on_click(cx.listener(move |this, _, w, cx| {
+                let (action, title, detail) = if let Some(name) = &scene {
+                    let Some(field) = &this.condition else { return };
+                    let raw = field.read(cx).value().to_string();
+                    let Ok(cond) = automation::Condition::parse(&raw) else {
+                        this.error = Some(app_text!("schedule.invalid"));
+                        cx.notify();
+                        return;
+                    };
+                    (
+                        Change::Add(name.clone(), raw),
+                        app_text!("schedule.confirm"),
+                        format!("{} → {}", cond.label(), name),
+                    )
+                } else {
+                    let Some(t) = this.data.triggers.get(i) else {
+                        return;
+                    };
+                    (
+                        Change::Drop(i),
+                        app_text!("schedule.remove"),
+                        format!("{} → {}", t.condition.label(), t.scene),
+                    )
+                };
+                let view = cx.weak_entity();
+                let shown = this.data.clone();
+                Confirm::new(title, label.clone(), app_text!("common.actions.cancel"))
+                    .detail(detail)
+                    .ask(w, cx, move |w, cx| {
+                        let _ = view.update(cx, |this, cx| {
+                            if this.data.triggers == shown.triggers
+                                && this.data.scenes == shown.scenes
+                                && !this.busy
+                            {
+                                this.run(Some(action.clone()), w, cx);
+                            } else {
+                                this.error = Some(app_text!("automation.error"));
+                                cx.notify();
+                            }
+                        });
+                    });
+            }))
     }
     fn change_button(
         &self,
@@ -172,7 +265,7 @@ impl AutomationPage {
                 app_text!("automation.remove_note", name = name.clone()),
                 true,
             ),
-            Change::Enable(_) => unreachable!(),
+            Change::Enable(_) | Change::Add(..) | Change::Drop(_) => unreachable!(),
         };
         Button::new(SharedString::from(id))
             .small()
@@ -208,7 +301,11 @@ impl AutomationPage {
                     .detail(info)
                     .ask(w, cx, move |w, cx| {
                         let _ = view.update(cx, |this, cx| {
-                            if this.data == confirmed && !this.busy {
+                            if this.data.devices == confirmed.devices
+                                && this.data.rules() == confirmed.rules()
+                                && this.data.scenes == confirmed.scenes
+                                && !this.busy
+                            {
                                 this.run(Some(change.clone()), w, cx);
                             } else {
                                 this.error = Some(app_text!("automation.error"));
@@ -237,6 +334,23 @@ impl Render for AutomationPage {
                     ),
             ),
         );
+        if let Some(event) = self.changed {
+            body = body.child(
+                inset(cx).child(
+                    SettingRow::new(dock_label(event)).wide(true).control(
+                        Button::new("review-dock")
+                            .small()
+                            .outline()
+                            .label(app_text!("studio.go"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.changed = None;
+                                cx.emit(Notice::Layouts(event == automation::DockEvent::Removed));
+                                cx.notify();
+                            })),
+                    ),
+                ),
+            );
+        }
         if let Some(e) = &self.error {
             body = body.child(
                 inset(cx).child(SettingRow::new(app_text!("automation.error")).note(e.clone())),
@@ -347,6 +461,21 @@ impl Render for AutomationPage {
                 );
             }
         }
+        for (i, t) in self.data.triggers.iter().enumerate() {
+            let note = if self.data.current(t) {
+                t.condition.label().into()
+            } else {
+                app_text!("automation.missing")
+            };
+            body = body.child(
+                inset(cx).child(
+                    SettingRow::new(t.scene.clone())
+                        .wide(true)
+                        .note(note)
+                        .control(self.trigger(i, None, cx)),
+                ),
+            );
+        }
         if self.data.scenes.is_empty() {
             return body.child(
                 inset(cx).child(
@@ -359,6 +488,26 @@ impl Render for AutomationPage {
                                 .label(app_text!("page.scenes.title"))
                                 .on_click(cx.listener(|_, _, _, cx| cx.emit(Notice::Scenes))),
                         ),
+                ),
+            );
+        }
+        if let Some(field) = &self.condition {
+            let mut actions = h_flex().flex_wrap().gap_1();
+            for (i, (name, _)) in self.data.scenes.iter().enumerate() {
+                actions = actions.child(self.trigger(i, Some(name.clone()), cx));
+            }
+            body = body.child(
+                inset(cx).child(
+                    v_flex()
+                        .gap_2()
+                        .child(div().font_semibold().child(app_text!("schedule.title")))
+                        .child(div().text_sm().child(app_text!("schedule.hint")))
+                        .child(
+                            neo_ui::Input::new(field)
+                                .w_full()
+                                .accessibility_label(app_text!("schedule.title")),
+                        )
+                        .child(actions),
                 ),
             );
         }

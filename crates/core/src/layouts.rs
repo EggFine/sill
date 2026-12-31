@@ -11,7 +11,7 @@ pub struct Rect {
     pub h: i32,
 }
 impl Rect {
-    pub(crate) fn valid(self) -> bool {
+    pub fn valid(self) -> bool {
         self.x.unsigned_abs() <= 1_000_000
             && self.y.unsigned_abs() <= 1_000_000
             && (1..=1_000_000).contains(&self.w)
@@ -42,7 +42,7 @@ impl Rect {
             ..self
         })
     }
-    fn fit(self, old: Self, new: Self) -> Option<Self> {
+    pub(crate) fn fit(self, old: Self, new: Self) -> Option<Self> {
         if !self.valid() || !old.valid() || !new.valid() {
             return None;
         }
@@ -113,7 +113,7 @@ pub struct Panel {
     undo: Vec<Movement>,
 }
 
-fn find<'a>(saved: &Window, slot: &[Window], live: &'a [Window]) -> Option<&'a Window> {
+pub(crate) fn find<'a>(saved: &Window, slot: &[Window], live: &'a [Window]) -> Option<&'a Window> {
     if let Some(exact) = live.iter().find(|w| w.identity == saved.identity) {
         return Some(exact);
     }
@@ -256,35 +256,32 @@ pub fn apply_selected(panel: &Panel, action: Action, excluded: &[usize]) -> Resu
     }
     let plan = current.selected(action, excluded);
     ensure!(!plan.moves.is_empty(), "no matching windows to move");
+    execute(current, plan.moves, action == Action::Undo)
+}
+
+/// Also used by the editor after comparing a fresh desktop to the reviewed snapshot.
+pub(crate) fn execute(current: Panel, moves: Vec<Movement>, undo: bool) -> Result<()> {
     let mut backups = current.undo;
     // A minimized or hidden window may reappear, keep its undo record.
     backups.retain(|b| os::belongs_to_process(&b.before.identity));
     let mut recorded = false;
-    for m in plan.moves {
+    for m in moves {
         let previous = backups.clone();
-        if action != Action::Undo {
+        if !undo {
             remember(&mut backups, &m);
             local::put("WindowUndo", &backups)?;
         }
         let actual = match os::place(&m.before, m.after) {
             Ok(rect) => rect,
             Err(err) => {
-                if action != Action::Undo && os::scan().is_ok_and(|d| d.windows.contains(&m.before))
-                {
+                if !undo && os::scan().is_ok_and(|d| d.windows.contains(&m.before)) {
                     local::put("WindowUndo", &previous)?;
                 }
                 return Err(err);
             }
         };
         if !recorded {
-            home::record(
-                "layouts",
-                if action == Action::Undo {
-                    "restore"
-                } else {
-                    "apply"
-                },
-            );
+            home::record("layouts", if undo { "restore" } else { "apply" });
             recorded = true;
         }
         if actual != m.after {
@@ -296,10 +293,10 @@ pub fn apply_selected(panel: &Panel, action: Action, excluded: &[usize]) -> Resu
             }
             local::put("WindowUndo", &backups)?;
             ensure!(
-                action != Action::Undo,
+                !undo,
                 "application limited window size, original size not restored"
             );
-        } else if action == Action::Undo {
+        } else if undo {
             backups.retain(|b| b.before.identity != m.before.identity);
             local::put("WindowUndo", &backups)?;
         }

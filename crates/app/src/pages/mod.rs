@@ -2,8 +2,11 @@
 
 pub mod audio;
 pub mod automation;
+pub mod batch;
 pub mod changes;
+pub mod clipboard;
 pub mod context_menu;
+pub mod control;
 pub mod files;
 pub mod folders;
 pub mod home;
@@ -12,8 +15,10 @@ pub mod open_warning;
 pub mod personalization;
 pub mod profiles;
 pub mod quick;
+pub mod recovery;
 pub mod scenes;
 pub mod startup;
+pub mod studio;
 pub mod updates;
 
 use gpui_kit::{AppContext as _, Context, Task, Window};

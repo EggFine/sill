@@ -13,8 +13,11 @@ use neo_ui::{
 use crate::nav::Page;
 use crate::pages::audio::{self, AudioPage};
 use crate::pages::automation::{self, AutomationPage};
+use crate::pages::batch::{self, BatchPage};
 use crate::pages::changes::{self, ChangesPage};
+use crate::pages::clipboard::{self, ClipboardPage};
 use crate::pages::context_menu::{self, ContextMenuPage};
+use crate::pages::control;
 use crate::pages::files::{self, FilesPage};
 use crate::pages::folders::{self, FoldersPage};
 use crate::pages::home::{self, HomePage, Route};
@@ -23,8 +26,10 @@ use crate::pages::open_warning::{self, OpenWarningPage};
 use crate::pages::personalization::{self, PersonalizationPage};
 use crate::pages::profiles::{self, ProfilesPage};
 use crate::pages::quick::{self, QuickPage};
+use crate::pages::recovery::{self, RecoveryPage};
 use crate::pages::scenes::{self, ScenesPage};
 use crate::pages::startup::{self, StartupPage};
+use crate::pages::studio::{self, StudioPage};
 use crate::pages::updates::{self, Updates};
 use crate::{APP_NAME, app_icon, app_text};
 use sill_core::personalization::Group;
@@ -36,6 +41,11 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub recovery: recovery::Tool,
+    pub batch: batch::Tool,
+    pub clipboard: clipboard::Tool,
+    pub control: control::Tool,
+    pub studio: studio::Tool,
     pub automation: automation::Tool,
     pub quick: quick::Tool,
     pub scenes: scenes::Tool,
@@ -55,6 +65,11 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        recovery: recovery::Tool::WINDOWS,
+        batch: batch::Tool::WINDOWS,
+        clipboard: clipboard::Tool::WINDOWS,
+        control: control::Tool::WINDOWS,
+        studio: studio::Tool::WINDOWS,
         automation: automation::Tool::WINDOWS,
         quick: quick::Tool::WINDOWS,
         scenes: scenes::Tool::WINDOWS,
@@ -74,6 +89,12 @@ impl Tools {
 }
 
 pub struct Shell {
+    recovery: Entity<RecoveryPage>,
+    batch: Entity<BatchPage>,
+    clipboard: Entity<ClipboardPage>,
+    tools: Tools,
+    center: control::Host,
+    studio: Entity<StudioPage>,
     automation: Entity<AutomationPage>,
     quick: Entity<QuickPage>,
     scenes: Entity<ScenesPage>,
@@ -136,19 +157,41 @@ impl Shell {
                 groups[0]
             }
         };
-        let advanced = cx.new(|cx| {
-            PersonalizationPage::new(choose(&Group::EXPLORER), tools.personalization, window, cx)
-        });
+        let advanced =
+            cx.new(|_| PersonalizationPage::new(choose(&Group::EXPLORER), tools.personalization));
         cx.observe(&advanced, |_, _, cx| cx.notify()).detach();
-        let personalization = cx.new(|cx| {
-            PersonalizationPage::new(choose(&Group::ALL), tools.personalization, window, cx)
-        });
+        let personalization =
+            cx.new(|_| PersonalizationPage::new(choose(&Group::ALL), tools.personalization));
         cx.observe(&personalization, |_, _, cx| cx.notify())
             .detach();
-        let quiet = cx.new(|cx| {
-            PersonalizationPage::new(choose(&Group::QUIET), tools.personalization, window, cx)
-        });
+        let quiet =
+            cx.new(|_| PersonalizationPage::new(choose(&Group::QUIET), tools.personalization));
         cx.observe(&quiet, |_, _, cx| cx.notify()).detach();
+        let studio = cx.new(|_| StudioPage::new(tools.studio));
+        if page == Page::Studio {
+            studio.update(cx, |v, cx| v.read(window, cx));
+        }
+        let clipboard = cx.new(|_| ClipboardPage::new(tools.clipboard));
+        cx.observe(&clipboard, |_, _, cx| cx.notify()).detach();
+        if page == Page::Clipboard {
+            clipboard.update(cx, |v, cx| v.read(window, cx));
+        }
+        let batch = cx.new(|_| BatchPage::new(tools.batch));
+        if page == Page::Batch {
+            batch.update(cx, |v, cx| v.read(window, cx));
+        }
+        let recovery = cx.new(|_| RecoveryPage::new(tools.recovery));
+        cx.subscribe_in(&recovery, window, |this, _, event: &recovery::Go, w, cx| {
+            if event.0 == Page::Quick {
+                this.panel(w, cx);
+            } else {
+                this.open(event.0, w, cx);
+            }
+        })
+        .detach();
+        if page == Page::Recovery {
+            recovery.update(cx, |v, cx| v.read(window, cx));
+        }
         let audio = cx.new(|_| AudioPage::new(tools.audio));
         if page == Page::Audio {
             audio.update(cx, |v, cx| v.read(window, cx));
@@ -166,9 +209,11 @@ impl Shell {
             scenes.update(cx, |v, cx| v.read(window, cx));
         }
         let quick = cx.new(|_| QuickPage::new(tools.quick));
-        quick.update(cx, |v, cx| v.read(window, cx));
+        quick.update(cx, |v, cx| v.init(page == Page::Quick, window, cx));
         cx.subscribe_in(&quick, window, |this, _, event: &quick::Open, w, cx| {
-            if event.0 == Page::Home {
+            if event.0 == Page::Quick {
+                this.panel(w, cx);
+            } else if event.0 == Page::Home {
                 this.search(w, cx);
             } else {
                 this.open(event.0, w, cx);
@@ -190,6 +235,10 @@ impl Shell {
                     this.scenes
                         .update(cx, |v, cx| v.review_scene(name.clone(), w, cx));
                 }
+                automation::Notice::Dock(msg) => this.quick.read(cx).notify(msg),
+                automation::Notice::Layouts(rescue) => {
+                    this.open(if *rescue { Page::Layouts } else { Page::Studio }, w, cx)
+                }
                 automation::Notice::Suggested(name) => this.quick.read(cx).notify_scene(name),
                 automation::Notice::Scenes => this.open(Page::Scenes, w, cx),
             },
@@ -204,14 +253,33 @@ impl Shell {
         if page == Page::Profiles {
             profiles.update(cx, |v, cx| v.read(window, cx));
         }
-        let changes = cx.new(|cx| ChangesPage::new(tools.changes, window, cx));
+        let changes = cx.new(|_| ChangesPage::new(tools.changes));
         if page == Page::Changes {
             changes.update(cx, |view, cx| view.read(window, cx));
         }
         let nav_scroll = SmoothScroll::new();
         reveal_nav(page, &nav_scroll);
-        Self {
+        // A focus change should never start six unrelated registry scans.
+        cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.refresh_settings(window, cx);
+            }
+        })
+        .detach();
+        cx.on_release(|this, cx| {
+            if let Some(handle) = this.center.handle {
+                let _ = handle.update(cx, |_, w, _| w.remove_window());
+            }
+        })
+        .detach();
+        let view = Self {
             page,
+            recovery,
+            batch,
+            clipboard,
+            tools,
+            center: Default::default(),
+            studio,
             updates,
             home,
             personalization,
@@ -225,17 +293,86 @@ impl Shell {
             quick,
             automation,
             startup,
-            folders: cx.new(|cx| FoldersPage::new(tools.folders, window, cx)),
+            folders: cx.new(|_| FoldersPage::new(tools.folders)),
             changes,
-            context_menu: cx.new(|cx| ContextMenuPage::new(tools.context_menu, window, cx)),
-            open_warning: cx.new(|cx| OpenWarningPage::new(tools.open_warning, window, cx)),
+            context_menu: cx.new(|_| ContextMenuPage::new(tools.context_menu)),
+            open_warning: cx.new(|_| OpenWarningPage::new(tools.open_warning)),
             nav_scroll,
             page_scroll: SmoothScroll::new(),
             reveal: ThemeReveal::new(),
             focus,
+        };
+        if page != Page::Changes {
+            view.refresh_settings(window, cx);
+        }
+        view
+    }
+
+    fn refresh_settings(&self, w: &mut Window, cx: &mut Context<Self>) {
+        match self.page {
+            Page::Changes => self.changes.update(cx, |v, cx| v.read(w, cx)),
+            Page::Folders => self.folders.update(cx, |v, cx| v.read(w, cx)),
+            Page::OpenWarning => self.open_warning.update(cx, |v, cx| v.read(w, cx)),
+            Page::ContextMenu => self.context_menu.update(cx, |v, cx| v.read(w, cx)),
+            Page::Quiet => self.quiet.update(cx, |v, cx| v.read(w, cx)),
+            Page::Personalization => self.personalization.update(cx, |v, cx| v.read(w, cx)),
+            Page::Advanced => self.advanced.update(cx, |v, cx| v.read(w, cx)),
+            _ => {}
         }
     }
 
+    pub fn open_file(
+        &self,
+        path: std::path::PathBuf,
+        hash: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.files
+            .update(cx, |v, cx| v.open_path(path, hash, w, cx));
+    }
+    fn panel(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.center.opening {
+            return;
+        }
+        if let Some(h) = self.center.handle
+            && h.update(cx, |_, w, _| (self.tools.quick.show)(w)).is_ok()
+        {
+            return;
+        }
+        self.center.opening = true;
+        let opening = control::Center::open(self.tools, self.center.lease.clone(), cx);
+        cx.spawn_in(w, async move |view, cx| {
+            let result = opening.await;
+            let _ = view.update_in(cx, |this, w, cx| {
+                this.center.opening = false;
+                if let Ok((handle, center)) = result {
+                    this.center.handle = Some(handle);
+                    cx.subscribe_in(&center, w, |this, _, go: &control::Go, w, cx| {
+                        if let Some(h) = this.center.handle.take() {
+                            let _ = h.update(cx, |_, panel, _| panel.remove_window());
+                        }
+                        (this.tools.quick.show)(w);
+                        if go.0 == Page::Home {
+                            this.search(w, cx)
+                        } else {
+                            this.open(go.0, w, cx)
+                        }
+                        if let Some(name) = &go.1 {
+                            this.scenes
+                                .update(cx, |v, cx| v.review_scene(name.clone(), w, cx));
+                        }
+                    })
+                    .detach();
+                } else {
+                    (this.tools.quick.show)(w);
+                    this.open(Page::Quick, w, cx);
+                    this.quick.update(cx, |v, cx| v.failed(cx));
+                }
+            });
+        })
+        .detach();
+    }
     fn navigate(&mut self, route: &Route, w: &mut Window, cx: &mut Context<Self>) {
         self.focus.focus(w, cx);
         if let Some(name) = &route.profile {
@@ -268,6 +405,10 @@ impl Shell {
             // A change or restore on another page may have invalidated
             // this page's snapshot without the window losing focus.
             match page {
+                Page::Studio => self.studio.update(cx, |v, cx| v.read(window, cx)),
+                Page::Clipboard => self.clipboard.update(cx, |v, cx| v.read(window, cx)),
+                Page::Batch => self.batch.update(cx, |v, cx| v.read(window, cx)),
+                Page::Recovery => self.recovery.update(cx, |v, cx| v.read(window, cx)),
                 Page::Home => self.home.update(cx, |v, cx| v.read(window, cx)),
                 Page::Advanced => self.advanced.update(cx, |v, cx| v.read(window, cx)),
                 Page::Quiet => self.quiet.update(cx, |v, cx| v.read(window, cx)),
@@ -358,7 +499,7 @@ impl Shell {
                 },
             )
             .when(
-                self.automation.read(cx).suggestion().is_some() && self.page != Page::Automation,
+                self.automation.read(cx).has_alert() && self.page != Page::Automation,
                 |title| {
                     title.push_right(
                         Button::new("view-suggestion")
@@ -372,6 +513,30 @@ impl Shell {
                     )
                 },
             )
+            .when(
+                self.clipboard.read(cx).active() && self.page != Page::Clipboard,
+                |bar| {
+                    bar.push_right(
+                        Button::new("clip-badge")
+                            .small()
+                            .outline()
+                            .label(app_text!("clip.badge"))
+                            .on_click(
+                                cx.listener(|this, _, w, cx| this.open(Page::Clipboard, w, cx)),
+                            ),
+                    )
+                },
+            )
+            .when(self.page != Page::Recovery, |bar| {
+                bar.push_right(
+                    Button::new("restore-center")
+                        .small()
+                        .ghost()
+                        .icon(IconName::Undo)
+                        .tooltip(app_text!("desk.here"))
+                        .on_click(cx.listener(|this, _, w, cx| this.open(Page::Recovery, w, cx))),
+                )
+            })
             .push_right(
                 Button::new("quick-open")
                     .ghost()
@@ -445,6 +610,10 @@ impl Shell {
                     .child(page.summary()),
             );
         let body = match page {
+            Page::Studio => self.studio.clone().into_any_element(),
+            Page::Clipboard => self.clipboard.clone().into_any_element(),
+            Page::Batch => self.batch.clone().into_any_element(),
+            Page::Recovery => self.recovery.clone().into_any_element(),
             Page::Home => self.home.clone().into_any_element(),
             Page::Advanced => self.advanced.clone().into_any_element(),
             Page::Quiet => self.quiet.clone().into_any_element(),
@@ -592,6 +761,7 @@ mod tests {
 
     /// A Windows of the tests' own: nothing here reaches the real one.
     struct Fake {
+        folder_reads: usize,
         device_reads: usize,
         update_checks: usize,
         binds: usize,
@@ -614,7 +784,7 @@ mod tests {
     thread_local! {
         // Background work runs on the test's own thread.
         static FAKE: RefCell<Fake> = const {
-            RefCell::new(Fake { device_reads:0,binds:0,fail_bind:false,auto:false,update_checks:0,copied:String::new(),layout_saved:false,volume:50,startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
+            RefCell::new(Fake { folder_reads:0,device_reads:0,binds:0,fail_bind:false,auto:false,update_checks:0,copied:String::new(),layout_saved:false,volume:50,startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
         };
     }
 
@@ -645,6 +815,11 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        recovery: crate::pages::recovery::Tool::TEST,
+        batch: crate::pages::batch::Tool::TEST,
+        clipboard: crate::pages::clipboard::Tool::TEST,
+        control: crate::pages::control::Tool::TEST,
+        studio: crate::pages::studio::Tool::TEST,
         automation: crate::pages::automation::Tool {
             enabled: || Ok(false),
             read: || {
@@ -896,7 +1071,12 @@ mod tests {
             },
         },
         folders: folders::Tool {
-            read: |s| Ok(Some(fake(|f| f.edits.contains(&s)))),
+            read: |s| {
+                Ok(Some(fake(|f| {
+                    f.folder_reads += 1;
+                    f.edits.contains(&s)
+                })))
+            },
             set: |s, on| {
                 fake(|f| {
                     f.edits.retain(|item| *item != s);
@@ -1189,7 +1369,7 @@ mod tests {
     async fn changes_follow_the_switches_and_restore_only_after_confirmation(
         cx: &mut TestAppContext,
     ) {
-        let (window, _shell) = open(cx).await;
+        let (window, shell) = open(cx).await;
         let click = |id: &'static str, cx: &mut TestAppContext| {
             step(window, cx, |window, cx| window.click(id, cx));
         };
@@ -1197,6 +1377,9 @@ mod tests {
         click("extensions", cx);
         click("hidden", cx);
         assert_eq!(fake(|f| f.edits.len()), 2);
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_bottom()
+        });
         click("neo-settings-nav-changes", cx);
         click("restore-hidden", cx);
         assert_eq!(fake(|f| f.edits.clone()), [Setting::Extensions]);
@@ -1212,6 +1395,9 @@ mod tests {
         });
         step(window, cx, |window, _| {
             assert!(window.try_find("dismiss-report").is_none())
+        });
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_top()
         });
         click("neo-settings-nav-folders", cx);
         step(window, cx, |window, _| {
@@ -1272,7 +1458,7 @@ mod tests {
     }
     #[gpui_kit::test]
     async fn explorer_changes_across_groups_and_restores_a_menu_entry(cx: &mut TestAppContext) {
-        let (window, _shell) = open(cx).await;
+        let (window, shell) = open(cx).await;
         let click =
             |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
         click("neo-settings-nav-advanced", cx);
@@ -1289,6 +1475,9 @@ mod tests {
                 (Personal::SendTo, State::Off)
             ]
         );
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_bottom()
+        });
         click("neo-settings-nav-changes", cx);
         click("restore-send-to", cx);
         assert_eq!(
@@ -1374,6 +1563,68 @@ mod tests {
         click("scene-back", cx);
         click("scene-delete-0", cx);
         click("confirm-no", cx);
+    }
+    #[gpui_kit::test]
+    async fn cancel_checkpoint_keeps_preferences_and_navigates_to_undo(cx: &mut TestAppContext) {
+        let (window, shell) = open(cx).await;
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_bottom()
+        });
+        for id in ["neo-settings-nav-recovery", "save", "confirm-no", "layouts"] {
+            step(window, cx, |w, cx| w.click(id, cx));
+        }
+        assert_eq!(cx.update(|cx| shell.read(cx).page), Page::Layouts);
+    }
+    #[gpui_kit::test]
+    async fn folder_reports_run_only_with_explicit_input(cx: &mut TestAppContext) {
+        let (window, shell) = open(cx).await;
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_bottom()
+        });
+        step(window, cx, |w, cx| w.click("neo-settings-nav-batch", cx));
+        step(window, cx, |w, cx| w.click("space", cx));
+        step(window, cx, |w, cx| w.click("pick-folder", cx));
+        cx.simulate_path_prompt_response(|_| Some(vec![r"C:\demo".into()]));
+        cx.run_until_parked();
+        step(window, cx, |w, cx| w.click("duplicates", cx));
+        step(window, cx, |w, _| {
+            assert!(w.try_find("apply-batch").is_none())
+        });
+    }
+    #[gpui_kit::test]
+    async fn clipboard_navigation_does_not_read_or_capture(cx: &mut TestAppContext) {
+        let (window, shell) = open(cx).await;
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_bottom()
+        });
+        step(window, cx, |w, cx| {
+            w.click("neo-settings-nav-clipboard", cx)
+        });
+        step(window, cx, |w, _| {
+            assert_eq!(w.find("clip-enable").checked(), Some(false))
+        });
+        assert!(!cx.update(|cx| shell.read(cx).clipboard.read(cx).active()));
+    }
+    #[gpui_kit::test]
+    async fn control_panel_opens_once_and_returns_to_selected_tool(cx: &mut TestAppContext) {
+        let (window, shell) = open(cx).await;
+        step(window, cx, |w, cx| w.click("neo-settings-nav-quick", cx));
+        step(window, cx, |w, cx| w.click("open-center", cx));
+        let panel = cx.update(|cx| shell.read(cx).center.handle.unwrap());
+        step(window, cx, |w, cx| w.click("open-center", cx));
+        assert_eq!(cx.update(|cx| shell.read(cx).center.handle), Some(panel));
+        step(panel, cx, |w, cx| w.click("reorder", cx));
+        step(panel, cx, |w, cx| w.click("reorder", cx));
+        step(panel, cx, |w, cx| w.click("control-files", cx));
+        assert_eq!(cx.update(|cx| shell.read(cx).page), Page::Files);
+        assert_eq!(fake(|f| f.volume), 50);
+    }
+    #[gpui_kit::test]
+    async fn unrelated_page_does_not_query_folder_settings(cx: &mut TestAppContext) {
+        let (window, _) = open(cx).await;
+        assert_eq!(fake(|f| f.folder_reads), 0);
+        step(window, cx, |w, cx| w.click("neo-settings-nav-folders", cx));
+        assert_eq!(fake(|f| f.folder_reads), 4);
     }
     #[gpui_kit::test]
     async fn saving_a_layout_requires_confirmation(cx: &mut TestAppContext) {
@@ -1487,7 +1738,7 @@ mod tests {
     #[gpui_kit::test]
     async fn search_choice_can_be_reviewed_and_restored_from_my_changes(cx: &mut TestAppContext) {
         use gpui_kit::{ElementId, SharedString};
-        let (window, _) = open(cx).await;
+        let (window, shell) = open(cx).await;
         let click = |id: &'static str, cx: &mut TestAppContext| {
             step(window, cx, |window, cx| window.click(id, cx));
         };
@@ -1508,6 +1759,9 @@ mod tests {
             fake(|f| f.preferences.clone()),
             [(Personal::Search, State::Label)]
         );
+        step(window, cx, |_, cx| {
+            shell.read(cx).nav_scroll.scroll_to_bottom()
+        });
         click("neo-settings-nav-changes", cx);
         click("restore-search", cx);
         assert!(fake(|f| f.preferences.is_empty()));
