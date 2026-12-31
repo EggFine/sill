@@ -1,12 +1,17 @@
 //! What each page shows under its title.
 
+pub mod audio;
 pub mod changes;
 pub mod context_menu;
+pub mod files;
 pub mod folders;
+pub mod home;
+pub mod layouts;
 pub mod open_warning;
 pub mod personalization;
 pub mod profiles;
 pub mod startup;
+pub mod updates;
 
 use gpui_kit::{AppContext as _, Context, Task, Window};
 

@@ -243,3 +243,31 @@ pub fn on_com_thread<T: Send>(work: impl FnOnce() -> Result<T> + Send) -> Result
         Err(panic) => std::panic::resume_unwind(panic),
     })
 }
+pub fn image_name(pid: u32) -> Option<String> {
+    image_path(pid)?.rsplit('\\').next().map(str::to_owned)
+}
+pub fn image_path(pid: u32) -> Option<String> {
+    use windows::Win32::System::Threading::{PROCESS_NAME_WIN32, QueryFullProcessImageNameW};
+    let mut text = vec![0u16; 32768];
+    let mut n = text.len() as u32;
+    // SAFETY: request limited query access only, keep the owned process
+    // handle and the sized path buffer alive for the entire query.
+    unsafe {
+        let h = Owned(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?);
+        QueryFullProcessImageNameW(h.0, PROCESS_NAME_WIN32, PWSTR(text.as_mut_ptr()), &mut n)
+            .ok()?;
+    }
+    String::from_utf16(&text[..n as usize]).ok()
+}
+
+pub fn started(pid: u32) -> Option<u64> {
+    use windows::Win32::{Foundation::FILETIME, System::Threading::GetProcessTimes};
+    let [mut start, mut end, mut kernel, mut user] = [FILETIME::default(); 4];
+    // SAFETY: the process is open only for a time query, all four
+    // writable FILETIME values stay alive through the call.
+    unsafe {
+        let h = Owned(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?);
+        GetProcessTimes(h.0, &mut start, &mut end, &mut kernel, &mut user).ok()?;
+    }
+    Some((u64::from(start.dwHighDateTime) << 32) | u64::from(start.dwLowDateTime))
+}

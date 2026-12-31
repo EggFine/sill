@@ -95,7 +95,9 @@ impl Feature {
     pub fn set(self, restore: bool) -> Result<Outcome> {
         check(self.status()?, restore)?;
         if self == Self::Downloads {
-            return enhancements::ungroup(restore).map(|()| Outcome::Set);
+            enhancements::ungroup(restore)?;
+            crate::home::record(self.id(), if restore { "restore" } else { "off" });
+            return Ok(Outcome::Set);
         }
         let result = run_step_elevated(self.step(restore))?;
         if result == Outcome::Set {
@@ -108,6 +110,7 @@ impl Feature {
                     },
                 "unexpected setting after write"
             );
+            crate::home::record(self.id(), if restore { "restore" } else { "off" });
         }
         Ok(result)
     }

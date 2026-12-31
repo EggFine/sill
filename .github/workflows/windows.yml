@@ -85,7 +85,7 @@ jobs:
         if: matrix.task == 'portable'
         # Some runners have no interactive display. Headless tests still run.
         continue-on-error: true
-        timeout-minutes: 6
+        timeout-minutes: 9
         run: ./scripts/window-check.ps1
       - uses: actions/upload-artifact@v4
         if: matrix.task == 'portable'
@@ -109,7 +109,7 @@ jobs:
       - name: Check the shipped x64 tools on Windows 11
         id: baseline
         run: |
-          if (Test-Path 'HKCU:\Software\Sill\Backup','HKLM:\Software\Sill\Backup' | Where-Object { $_ }) {
+          if (Test-Path 'HKCU:\Software\Sill\Backup','HKLM:\Software\Sill\Backup','HKCU:\Software\Sill\Local' | Where-Object { $_ }) {
             throw "Expected a clean runner before the read-only check"
           }
           ./portable/check-windows11.ps1 -Save before.json
@@ -118,14 +118,14 @@ jobs:
       - name: Test the new CLI operations with isolated profile files
         run: ./scripts/check-preview.ps1
       - name: Inspect the Windows 11 client in both languages and themes
-        timeout-minutes: 7
+        timeout-minutes: 10
         run: ./scripts/window-check.ps1 -Program ./portable/sill.exe
       - name: Check that opening the app left settings and backups unchanged
         if: "!cancelled() && steps.baseline.outcome == 'success'"
         run: |
           ./portable/check-windows11.ps1 -Compare before.json
-          if (Test-Path 'HKCU:\Software\Sill\Backup','HKLM:\Software\Sill\Backup' | Where-Object { $_ }) {
-            throw "Read-only checks created a Sill backup key"
+          if (Test-Path 'HKCU:\Software\Sill\Backup','HKLM:\Software\Sill\Backup','HKCU:\Software\Sill\Local' | Where-Object { $_ }) {
+            throw "Read-only checks created Sill settings or backups"
           }
       - uses: actions/upload-artifact@v4
         with:

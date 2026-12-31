@@ -18,6 +18,10 @@ const USAGE: &str = "\
 Usage: sill-cli <command>
 
 Commands:
+  updates [download --confirm]   Check GitHub or save the verified portable ZIP
+  home                           Inspect the pinned profile and Windows build
+  home pin NAME | home unpin      Choose or clear the startup comparison
+  history                        Last 50 successful changes on this account
   status                         Show the current settings without writing
   folders <name> on|off|restore  Set extensions, hidden, this-pc or recent
   personalize                    List per-user preferences and their choices
@@ -29,6 +33,16 @@ Commands:
   explorer                       Show navigation, views and classic menu options
   explorer <name> <choice>       Change a supported Explorer preference
   explorer duplicate-drives|downloads-grouping off|restore --confirm
+  file info PATH                 Inspect path length and reported file holders
+  file hash PATH                 Compute SHA-256 locally
+  file compare FIRST SECOND      Check size and SHA-256 (1 if different)
+  layouts                        List displays, windows and layouts
+  layouts save 1..3 --confirm    Save a layout
+  layouts recall|gather ID [--confirm]  Preview or move windows
+  layouts undo [--confirm]       Preview or restore positions
+  audio                          List active playback endpoints and mixer IDs
+  audio output ID --confirm      Set playback output (or restore-output --confirm)
+  audio volume ID 0..100|restore --confirm
   startup [list]                 Show sign-in entries without command arguments
   startup enable|disable|restore ID --confirm   Change one current-user entry
   profiles list                  List local profiles
@@ -67,6 +81,37 @@ fn run(args: &[&str]) -> ExitCode {
             "--confirm",
         ] => startup(Some((action, id))).map(|_| Outcome::Set),
         ["profiles", rest @ ..] => return profiles::run(rest),
+        ["file", "info", path] => file_info(path).map(|_| Outcome::Set),
+        ["file", "hash", path] => sill_core::files::hash(path.as_ref()).map(|v| {
+            println!("{v}");
+            Outcome::Set
+        }),
+        ["file", "compare", a, b] => {
+            sill_core::files::compare(a.as_ref(), b.as_ref()).and_then(|same| {
+                ensure!(same, "different");
+                println!("equal");
+                Ok(Outcome::Set)
+            })
+        }
+        ["layouts", rest @ ..] => layouts(rest).map(|_| Outcome::Set),
+        ["audio"] | ["audio", "list"] => audio(&[]).map(|_| Outcome::Set),
+        ["audio", items @ .., "--confirm"]
+            if matches!(items, ["output", _] | ["restore-output"] | ["volume", _, _]) =>
+        {
+            audio(items).map(|_| Outcome::Set)
+        }
+        ["updates"] | ["updates", "download", "--confirm"] => {
+            updates(args.len() > 1).map(|_| Outcome::Set)
+        }
+        ["home"] => dashboard().map(|_| Outcome::Set),
+        ["home", "pin", name] => {
+            sill_core::home::save(sill_core::home::Command::Pin(Some(name.to_string())))
+                .map(|_| Outcome::Set)
+        }
+        ["home", "unpin"] => {
+            sill_core::home::save(sill_core::home::Command::Pin(None)).map(|_| Outcome::Set)
+        }
+        ["history"] => history().map(|_| Outcome::Set),
         ["status"] => status().map(|_| Outcome::Set),
         ["personalize"] => preferences(&Personal::ALL).map(|_| Outcome::Set),
         ["explorer"] => preferences(&Personal::EXPLORER).and_then(|_| {
@@ -387,6 +432,177 @@ fn preferences(settings: &[Personal]) -> Result<()> {
     Ok(())
 }
 
+fn updates(download: bool) -> Result<()> {
+    use sill_core::updates::{self, Status};
+    match updates::check()? {
+        Status::Unpublished => println!("No published release found"),
+        Status::Current => println!("Up to date"),
+        Status::Available(release) => {
+            println!("{} sha256={}", release.name(), release.digest());
+            if download {
+                println!("Verified {}", updates::download(&release)?.display());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn file_info(path: &str) -> Result<()> {
+    use sill_core::files::{self, Locks};
+    let info = files::inspect(path.as_ref())?;
+    println!(
+        "{}\n{}\nbytes={} utf16={}",
+        info.normal, info.extended, info.bytes, info.units
+    );
+    match info.locks {
+        Locks::LongPath => println!("long path, holder lookup unavailable"),
+        Locks::Unavailable(reason) => println!("holder lookup unavailable: {reason}"),
+        Locks::Report(list) => {
+            println!("reported={}", list.len());
+            for item in list {
+                println!("PID={} {}", item.pid, item.name);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn layouts(args: &[&str]) -> Result<()> {
+    use sill_core::layouts::{self, Action};
+    let confirmed = args.last() == Some(&"--confirm");
+    let args = if confirmed {
+        &args[..args.len() - 1]
+    } else {
+        args
+    };
+    let index = |value: &str| -> Result<usize> {
+        value
+            .parse::<usize>()?
+            .checked_sub(1)
+            .ok_or_else(|| anyhow::anyhow!("IDs start at 1"))
+    };
+    let action = match args {
+        [] | ["list"] if !confirmed => None,
+        ["save", n] if confirmed => Some(Action::Save(index(n)?)),
+        ["recall", n] => Some(Action::Recall(index(n)?)),
+        ["gather", n] => Some(Action::Gather(index(n)?)),
+        ["undo"] => Some(Action::Undo),
+        _ => anyhow::bail!("expected list, save ID --confirm, recall ID, gather ID or undo"),
+    };
+    let p = layouts::scan()?;
+    if let Some(action) = action {
+        match action {
+            Action::Save(i) | Action::Recall(i) => ensure!(i < p.slots.len(), "layout not found"),
+            Action::Gather(i) => ensure!(i < p.desktop.screens.len(), "display not found"),
+            Action::Undo => {}
+        }
+        if !matches!(action, Action::Save(_)) {
+            let plan = p.preview(action);
+            println!("moves={} skipped={}", plan.moves.len(), plan.skipped);
+            for m in plan.moves {
+                println!("{} -> {:?}", m.before.title, m.after);
+            }
+        }
+        if confirmed {
+            layouts::apply(&p, action)?;
+        }
+    } else {
+        for (i, s) in p.desktop.screens.iter().enumerate() {
+            println!("display {} {} {:?}", i + 1, s.id, s.work);
+        }
+        for w in &p.desktop.windows {
+            println!("{} {} {:?}", w.title, w.screen.id, w.frame);
+        }
+        for (i, slot) in p.slots.iter().enumerate() {
+            println!("layout {} windows={}", i + 1, slot.len());
+        }
+    }
+    Ok(())
+}
+
+fn audio(args: &[&str]) -> Result<()> {
+    use sill_core::audio::{self, Action};
+    let p = audio::scan()?;
+    let id = |d: &audio::Output| audio::key(&d.id, None);
+    let action = match args {
+        ["output", wanted] => Action::Output(
+            p.state
+                .outputs
+                .iter()
+                .position(|d| id(d) == *wanted)
+                .ok_or_else(|| anyhow::anyhow!("unknown output ID"))?,
+        ),
+        ["restore-output"] => Action::RestoreOutput,
+        ["volume", wanted, value] => {
+            let i = p
+                .state
+                .channels
+                .iter()
+                .position(|c| c.key == *wanted)
+                .ok_or_else(|| anyhow::anyhow!("unknown volume ID"))?;
+            if *value == "restore" {
+                Action::RestoreLevel(i)
+            } else {
+                Action::Level(i, value.parse()?)
+            }
+        }
+        _ => {
+            for d in &p.state.outputs {
+                let active = p.state.defaults.as_ref().is_some_and(|v| v.media == d.id);
+                println!(
+                    "output  {}  {}{}",
+                    id(d),
+                    d.name.escape_debug(),
+                    if active { " (media)" } else { "" }
+                );
+            }
+            for c in &p.state.channels {
+                let label = if c.name.is_empty() {
+                    "Master"
+                } else {
+                    c.name.as_str()
+                };
+                println!(
+                    "volume  {}  {}%  {}",
+                    c.key,
+                    c.percent(),
+                    label.escape_debug()
+                );
+            }
+            if p.state.outputs.is_empty() {
+                println!("No active audio output.");
+            }
+            return Ok(());
+        }
+    };
+    audio::apply(&p, action)
+}
+
+fn dashboard() -> Result<()> {
+    let d = sill_core::home::scan();
+    println!("{}", d.build);
+    if let (Some(name), Some(s)) = (d.settings.profile, d.summary) {
+        println!(
+            "{name}  matching={} available={} managed={} conflicts={} unavailable={} errors={}",
+            s.matching, s.changed, s.managed, s.conflicts, s.unavailable, s.errors
+        );
+    } else {
+        println!("No active profile.");
+    }
+    for e in &d.errors {
+        eprintln!("{e}");
+    }
+    ensure!(d.errors.is_empty(), "home scan incomplete");
+    Ok(())
+}
+fn history() -> Result<()> {
+    let d = sill_core::home::scan();
+    for event in d.events {
+        println!("{}  {}  {}", event.time, event.key, event.action);
+    }
+    Ok(())
+}
+
 fn status() -> Result<()> {
     println!("File Explorer");
     for s in Setting::ALL {
@@ -482,6 +698,8 @@ mod tests {
             &["open-warning", "quiet"],
             &["quiet", "web-suggestions", "off"],
             &["quiet", "alignment", "left"],
+            &["audio", "volume", "id", "80"],
+            &["audio", "output", "a"],
             &["explorer", "duplicate-drives", "off"],
             &["explorer", "downloads-grouping", "off"],
             &["explorer", "default-view", "on"],

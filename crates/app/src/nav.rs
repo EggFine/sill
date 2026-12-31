@@ -7,11 +7,15 @@ use crate::app_text;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    Home,
     Folders,
     Advanced,
     Personalization,
     Quiet,
     Startup,
+    Audio,
+    Layouts,
+    Files,
     ContextMenu,
     OpenWarning,
     Profiles,
@@ -21,12 +25,16 @@ pub enum Page {
 
 impl Page {
     /// Every page, in the sidebar's order.
-    pub const ALL: [Page; 10] = [
+    pub const ALL: [Page; 14] = [
+        Page::Home,
         Page::Folders,
         Page::Advanced,
         Page::Personalization,
         Page::Quiet,
         Page::Startup,
+        Page::Audio,
+        Page::Layouts,
+        Page::Files,
         Page::ContextMenu,
         Page::OpenWarning,
         Page::Profiles,
@@ -37,6 +45,7 @@ impl Page {
     /// Its id: in element ids, dictionary keys and `--page=`.
     pub fn id(self) -> &'static str {
         match self {
+            Page::Home => "home",
             Page::Folders => "folders",
             Page::Advanced => "advanced",
             Page::Personalization => "personalization",
@@ -44,6 +53,9 @@ impl Page {
             Page::Changes => "changes",
             Page::Quiet => "quiet",
             Page::Startup => "startup",
+            Page::Audio => "audio",
+            Page::Layouts => "layouts",
+            Page::Files => "files",
             Page::ContextMenu => "context_menu",
             Page::OpenWarning => "open_warning",
             Page::About => "about",
@@ -56,6 +68,7 @@ impl Page {
 
     pub fn icon(self) -> IconName {
         match self {
+            Page::Home => IconName::House,
             Page::Folders => IconName::FolderOpen,
             Page::Advanced => IconName::PanelLeft,
             Page::Personalization => IconName::Palette,
@@ -63,6 +76,9 @@ impl Page {
             Page::Changes => IconName::Undo,
             Page::Quiet => IconName::BellOff,
             Page::Startup => IconName::Rocket,
+            Page::Audio => IconName::Volume2,
+            Page::Layouts => IconName::Monitor,
+            Page::Files => IconName::FileSearch,
             Page::ContextMenu => IconName::SquareMenu,
             Page::OpenWarning => IconName::ShieldAlert,
             Page::About => IconName::Info,

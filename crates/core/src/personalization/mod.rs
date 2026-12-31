@@ -269,6 +269,7 @@ impl Setting {
         let mut system = Windows;
         restore(&mut system, self)?;
         windows::notify(&[self]);
+        crate::home::record(self.id(), "restore");
         Ok(())
     }
 }
@@ -329,6 +330,12 @@ pub fn apply(edits: &[Edit]) -> Report {
         .filter_map(|(s, r)| (*r == Applied::Done).then_some(*s))
         .collect();
     windows::notify(&changed);
+    for e in edits
+        .iter()
+        .filter(|e| e.before != e.after && changed.contains(&e.setting))
+    {
+        crate::home::record(e.setting.id(), e.after.id());
+    }
     results
 }
 

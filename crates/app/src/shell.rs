@@ -11,13 +11,18 @@ use neo_ui::{
 };
 
 use crate::nav::Page;
+use crate::pages::audio::{self, AudioPage};
 use crate::pages::changes::{self, ChangesPage};
 use crate::pages::context_menu::{self, ContextMenuPage};
+use crate::pages::files::{self, FilesPage};
 use crate::pages::folders::{self, FoldersPage};
+use crate::pages::home::{self, HomePage, Route};
+use crate::pages::layouts::{self, LayoutsPage};
 use crate::pages::open_warning::{self, OpenWarningPage};
 use crate::pages::personalization::{self, PersonalizationPage};
 use crate::pages::profiles::{self, ProfilesPage};
 use crate::pages::startup::{self, StartupPage};
+use crate::pages::updates::{self, Updates};
 use crate::{APP_NAME, app_icon, app_text};
 use sill_core::personalization::Group;
 
@@ -28,6 +33,11 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub updates: updates::Tool,
+    pub files: files::Tool,
+    pub layouts: layouts::Tool,
+    pub audio: audio::Tool,
+    pub home: home::Tool,
     pub profiles: profiles::Tool,
     pub startup: startup::Tool,
     pub folders: folders::Tool,
@@ -39,6 +49,11 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        updates: updates::Tool::WINDOWS,
+        files: files::Tool::WINDOWS,
+        layouts: layouts::Tool::WINDOWS,
+        audio: audio::Tool::WINDOWS,
+        home: home::Tool::WINDOWS,
         profiles: profiles::Tool::WINDOWS,
         startup: startup::Tool::WINDOWS,
         folders: folders::Tool::WINDOWS,
@@ -50,6 +65,11 @@ impl Tools {
 }
 
 pub struct Shell {
+    updates: Entity<Updates>,
+    files: Entity<FilesPage>,
+    layouts: Entity<LayoutsPage>,
+    audio: Entity<AudioPage>,
+    home: Entity<HomePage>,
     page: Page,
     profiles: Entity<ProfilesPage>,
     startup: Entity<StartupPage>,
@@ -76,6 +96,16 @@ impl Shell {
     ) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
+        let updates = cx.new(|cx| Updates::new(tools.updates, window, cx));
+        cx.observe(&updates, |_, _, cx| cx.notify()).detach();
+        let home = cx.new(|cx| HomePage::new(tools.home, window, cx));
+        cx.subscribe_in(&home, window, |this, _, route: &Route, w, cx| {
+            this.navigate(route, w, cx)
+        })
+        .detach();
+        if page == Page::Home {
+            home.update(cx, |v, cx| v.read(window, cx));
+        }
         let choose = |groups: &[Group]| {
             if groups.contains(&group) {
                 group
@@ -96,6 +126,18 @@ impl Shell {
             PersonalizationPage::new(choose(&Group::QUIET), tools.personalization, window, cx)
         });
         cx.observe(&quiet, |_, _, cx| cx.notify()).detach();
+        let audio = cx.new(|_| AudioPage::new(tools.audio));
+        if page == Page::Audio {
+            audio.update(cx, |v, cx| v.read(window, cx));
+        }
+        let layouts = cx.new(|_| LayoutsPage::new(tools.layouts));
+        if page == Page::Layouts {
+            layouts.update(cx, |v, cx| v.read(window, cx));
+        }
+        let files = cx.new(|_| FilesPage::new(tools.files));
+        if page == Page::Files {
+            files.update(cx, |v, cx| v.read(window, cx));
+        }
         let startup = cx.new(|_| StartupPage::new(tools.startup));
         if page == Page::Startup {
             startup.update(cx, |v, cx| v.read(window, cx));
@@ -111,10 +153,15 @@ impl Shell {
         }
         Self {
             page,
+            updates,
+            home,
             personalization,
             quiet,
             advanced,
             profiles,
+            audio,
+            layouts,
+            files,
             startup,
             folders: cx.new(|cx| FoldersPage::new(tools.folders, window, cx)),
             changes,
@@ -127,16 +174,42 @@ impl Shell {
         }
     }
 
+    fn navigate(&mut self, route: &Route, w: &mut Window, cx: &mut Context<Self>) {
+        self.focus.focus(w, cx);
+        if let Some(name) = &route.profile {
+            self.profiles
+                .update(cx, |v, cx| v.compare(name.clone(), w, cx));
+        }
+        self.open(route.page, w, cx);
+        if let Some(group) = route.group {
+            let page = match route.page {
+                Page::Quiet => &self.quiet,
+                Page::Advanced => &self.advanced,
+                _ => &self.personalization,
+            };
+            page.update(cx, |view, cx| view.open_group(group, w, cx));
+        }
+    }
+    fn search(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.open(Page::Home, w, cx);
+        self.page_scroll = SmoothScroll::new();
+        self.home.update(cx, |v, cx| v.focus_search(w, cx));
+        cx.notify();
+    }
     fn open(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         if page != self.page {
             // A change or restore on another page may have invalidated
             // this page's snapshot without the window losing focus.
             match page {
+                Page::Home => self.home.update(cx, |v, cx| v.read(window, cx)),
                 Page::Advanced => self.advanced.update(cx, |v, cx| v.read(window, cx)),
                 Page::Quiet => self.quiet.update(cx, |v, cx| v.read(window, cx)),
                 Page::Personalization => self
                     .personalization
                     .update(cx, |view, cx| view.read(window, cx)),
+                Page::Audio => self.audio.update(cx, |v, cx| v.read(window, cx)),
+                Page::Layouts => self.layouts.update(cx, |v, cx| v.read(window, cx)),
+                Page::Files => self.files.update(cx, |v, cx| v.read(window, cx)),
                 Page::Startup => self.startup.update(cx, |v, cx| v.read(window, cx)),
                 Page::Profiles => self.profiles.update(cx, |view, cx| view.read(window, cx)),
                 Page::Changes => self.changes.update(cx, |view, cx| view.read(window, cx)),
@@ -194,8 +267,26 @@ impl Shell {
         let shell = cx.weak_entity();
         Titlebar::new(APP_NAME, img(app_icon()).size(rems(1.5)).flex_shrink_0())
             .navigation(false)
-            // In place of the search box, until there is something to search.
-            .center(div())
+            .center(
+                Button::new("open-search")
+                    .ghost()
+                    .small()
+                    .icon(IconName::Search)
+                    .label(app_text!("home.shortcut"))
+                    .on_click(cx.listener(|this, _, w, cx| this.search(w, cx))),
+            )
+            .when(
+                self.updates.read(cx).available() && self.page != Page::About,
+                |title| {
+                    title.push_right(
+                        Button::new("show-update")
+                            .small()
+                            .ghost()
+                            .label(app_text!("updates.badge"))
+                            .on_click(cx.listener(|this, _, w, cx| this.open(Page::About, w, cx))),
+                    )
+                },
+            )
             .push_right(
                 Button::new("switch-language")
                     .ghost()
@@ -261,16 +352,21 @@ impl Shell {
                     .child(page.summary()),
             );
         let body = match page {
+            Page::Home => self.home.clone().into_any_element(),
             Page::Advanced => self.advanced.clone().into_any_element(),
             Page::Quiet => self.quiet.clone().into_any_element(),
             Page::Personalization => self.personalization.clone().into_any_element(),
             Page::Folders => self.folders.clone().into_any_element(),
+            Page::Audio => self.audio.clone().into_any_element(),
+            Page::Layouts => self.layouts.clone().into_any_element(),
+            Page::Files => self.files.clone().into_any_element(),
             Page::Startup => self.startup.clone().into_any_element(),
             Page::Profiles => self.profiles.clone().into_any_element(),
             Page::Changes => self.changes.clone().into_any_element(),
             Page::ContextMenu => self.context_menu.clone().into_any_element(),
             Page::OpenWarning => self.open_warning.clone().into_any_element(),
             Page::About => About::new(app_icon(), APP_NAME, env!("CARGO_PKG_VERSION"))
+                .updates_slot(self.updates.clone())
                 .legal(vec!["Copyright © 2026 EggFine".into()], vec![], vec![])
                 .into_any_element(),
         };
@@ -357,6 +453,16 @@ impl Render for Shell {
         div()
             .id("sill")
             .track_focus(&self.focus)
+            .capture_key_down(cx.listener(|this, e: &KeyDownEvent, w, cx| {
+                if e.keystroke.modifiers.control
+                    && !e.keystroke.modifiers.alt
+                    && !e.keystroke.modifiers.shift
+                    && e.keystroke.key.eq_ignore_ascii_case("k")
+                {
+                    this.search(w, cx);
+                    cx.stop_propagation();
+                }
+            }))
             .relative()
             .size_full()
             .bg(base)
@@ -390,6 +496,11 @@ mod tests {
 
     /// A Windows of the tests' own: nothing here reaches the real one.
     struct Fake {
+        update_checks: usize,
+        auto: bool,
+        copied: String,
+        layout_saved: bool,
+        volume: u8,
         startup: bool,
         style: Style,
         desktop: u32,
@@ -404,7 +515,7 @@ mod tests {
     thread_local! {
         // Background work runs on the test's own thread.
         static FAKE: RefCell<Fake> = const {
-            RefCell::new(Fake { startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
+            RefCell::new(Fake { auto:false,update_checks:0,copied:String::new(),layout_saved:false,volume:50,startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
         };
     }
 
@@ -435,6 +546,111 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        updates: crate::pages::updates::Tool {
+            enabled: || Ok(false),
+            set: |on| {
+                fake(|f| f.auto = on);
+                Ok(())
+            },
+            check: || {
+                fake(|f| f.update_checks += 1);
+                Ok(sill_core::updates::Status::Current)
+            },
+            download: |_| panic!("no release"),
+            reveal: |_, _| {},
+            releases: |_| {},
+        },
+        files: crate::pages::files::Tool {
+            inspect: |p| {
+                Ok(sill_core::files::Info {
+                    source: p.to_owned(),
+                    normal: r"C:\demo".into(),
+                    extended: r"\\?\C:\demo".into(),
+                    units: 7,
+                    bytes: 10,
+                    locks: sill_core::files::Locks::Report(vec![]),
+                })
+            },
+            hash: |_| Ok("a".repeat(64)),
+            compare: |_, _| Ok(false),
+            copy: |value, _| fake(|f| f.copied = value),
+        },
+        layouts: crate::pages::layouts::Tool {
+            read: || {
+                use sill_core::layouts::*;
+                let screen = Screen {
+                    id: "DISPLAY1".into(),
+                    primary: true,
+                    work: Rect {
+                        x: 0,
+                        y: 0,
+                        w: 1920,
+                        h: 1040,
+                    },
+                };
+                let mut p = Panel::default();
+                p.desktop.screens.push(screen.clone());
+                p.desktop.windows.push(Window {
+                    title: "editor.exe".into(),
+                    identity: Identity {
+                        hwnd: 1,
+                        pid: 2,
+                        start: 3,
+                        key: [1; 32],
+                    },
+                    screen,
+                    frame: Rect {
+                        x: 12,
+                        y: 14,
+                        w: 900,
+                        h: 500,
+                    },
+                });
+                Ok(p)
+            },
+            apply: |_, action| {
+                assert_eq!(action, sill_core::layouts::Action::Save(0));
+                fake(|f| f.layout_saved = true);
+                Ok(())
+            },
+            settings: |_| {},
+        },
+        audio: crate::pages::audio::Tool {
+            read: || {
+                use sill_core::audio::*;
+                let mut p = Panel::default();
+                p.state.outputs.push(Output {
+                    id: "A".into(),
+                    name: "Headphones".into(),
+                });
+                p.state.defaults = Some(Defaults {
+                    media: "A".into(),
+                    console: "A".into(),
+                });
+                p.state.channels.push(Channel {
+                    key: "sample".into(),
+                    name: "Music".into(),
+                    level: fake(|f| f.volume) as f32 / 100.0,
+                });
+                Ok(p)
+            },
+            apply: |_, action| {
+                if let sill_core::audio::Action::Level(0, n) = action {
+                    fake(|f| f.volume = n);
+                    Ok(())
+                } else {
+                    bail!("bad action")
+                }
+            },
+            settings: |_| {},
+        },
+        home: crate::pages::home::Tool {
+            scan: || sill_core::home::Dashboard {
+                build: "Windows 11 · 26100".into(),
+                ..Default::default()
+            },
+            save: |_| Ok(()),
+        },
         startup: crate::pages::startup::Tool {
             read: || {
                 use sill_core::startup::*;
@@ -692,6 +908,22 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    async fn updates_only_connect_on_request_or_after_opt_in(cx: &mut TestAppContext) {
+        let (window, _) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-about", cx);
+        assert_eq!(fake(|f| f.update_checks), 0);
+        click("updates-check", cx);
+        assert_eq!(fake(|f| f.update_checks), 1);
+        click("updates-auto", cx);
+        assert!(fake(|f| f.auto));
+        assert_eq!(fake(|f| f.update_checks), 2);
+        click("updates-auto", cx);
+        assert!(!fake(|f| f.auto));
+        assert_eq!(fake(|f| f.update_checks), 2);
+    }
+    #[gpui_kit::test]
     async fn the_sidebar_opens_the_page_it_names(cx: &mut TestAppContext) {
         let (window, shell) = open(cx).await;
         step(window, cx, |window, cx| {
@@ -915,6 +1147,58 @@ mod tests {
             fake(|f| f.preferences.clone()),
             [(Personal::Expand, State::On)]
         );
+    }
+
+    #[gpui_kit::test]
+    async fn global_search_opens_home_and_shortcuts_without_mutating_settings(
+        cx: &mut TestAppContext,
+    ) {
+        let (window, shell) = open(cx).await;
+        step(window, cx, |w, cx| w.click("open-search", cx));
+        assert_eq!(cx.update(|cx| shell.read(cx).page), Page::Home);
+        step(window, cx, |w, cx| w.click("quick-quiet", cx));
+        assert_eq!(cx.update(|cx| shell.read(cx).page), Page::Quiet);
+        assert!(fake(|f| f.preferences.is_empty()));
+    }
+    #[gpui_kit::test]
+    async fn file_picker_checks_on_demand_and_copies_the_selected_format(cx: &mut TestAppContext) {
+        let (window, _) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-files", cx);
+        assert!(!cx.did_prompt_for_paths());
+        click("files-choose", cx);
+        cx.simulate_path_prompt_response(|_| Some(vec![r"C:\demo".into()]));
+        cx.run_until_parked();
+        click("files-extended", cx);
+        assert_eq!(fake(|f| f.copied.clone()), r"\\?\C:\demo");
+        click("files-hash", cx);
+        click("copy-hash", cx);
+        assert_eq!(fake(|f| f.copied.clone()), "a".repeat(64));
+    }
+    #[gpui_kit::test]
+    async fn saving_a_layout_requires_confirmation(cx: &mut TestAppContext) {
+        let (window, _) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-layouts", cx);
+        click("layout-save-0", cx);
+        click("confirm-no", cx);
+        assert!(!fake(|f| f.layout_saved));
+        click("layout-save-0", cx);
+        click("confirm-yes", cx);
+        assert!(fake(|f| f.layout_saved));
+    }
+    #[gpui_kit::test]
+    async fn volume_controls_change_only_the_requested_session(cx: &mut TestAppContext) {
+        let (window, _shell) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-audio", cx);
+        click("level-down-0", cx);
+        assert_eq!(fake(|f| f.volume), 45);
+        click("level-zero-0", cx);
+        assert_eq!(fake(|f| f.volume), 0);
     }
 
     fn choose_group(window: &mut Window, group: &'static str, cx: &mut App) {

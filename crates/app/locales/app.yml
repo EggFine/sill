@@ -13,6 +13,34 @@ titlebar:
     zh-CN: "Switch to English"
 
 page:
+  files:
+    title:
+      en: "File tools"
+      zh-CN: "文件工具"
+    summary:
+      en: "Find apps using a file, check long paths and compare file contents."
+      zh-CN: "查找占用文件的程序，检查长路径，比较文件内容。"
+  layouts:
+    title:
+      en: "Window layouts"
+      zh-CN: "窗口布局"
+    summary:
+      en: "Save window positions or bring open windows to one display."
+      zh-CN: "保存窗口位置，或把其他屏幕上的窗口移到指定显示器。"
+  audio:
+    title:
+      en: "Audio"
+      zh-CN: "声音管理"
+    summary:
+      en: "Switch playback devices and adjust the current mix. Your communications device stays separate."
+      zh-CN: "快速切换默认播放设备，调整各应用的音量。不会主动更改通信设备。"
+  home:
+    title:
+      en: "Home"
+      zh-CN: "首页"
+    summary:
+      en: "Check your preferences and find a tool. Scans never change Windows settings."
+      zh-CN: "查找工具，核对常用方案。检查时不会修改设置。"
   advanced:
     title:
       en: "Explorer options"
@@ -813,3 +841,265 @@ startup:
   empty:
     en: "No entries in this view."
     zh-CN: "此筛选条件下没有启动项。"
+
+home:
+  find:
+    en: "Search tools and settings"
+    zh-CN: "搜索工具和设置"
+  shortcut:
+    en: "Search  Ctrl+K"
+    zh-CN: "搜索  Ctrl+K"
+  pin:
+    en: "Add to favorites"
+    zh-CN: "收藏到首页"
+  unpin:
+    en: "Remove from favorites"
+    zh-CN: "取消收藏"
+  check:
+    en: "Profile check"
+    zh-CN: "方案检查"
+  no_profile:
+    en: "No profile pinned"
+    zh-CN: "不固定方案"
+  matched:
+    en: "Matching"
+    zh-CN: "符合预期"
+  different:
+    en: "Can apply"
+    zh-CN: "可应用"
+  managed:
+    en: "Managed"
+    zh-CN: "策略管理"
+  conflicts:
+    en: "Conflicts"
+    zh-CN: "外部修改"
+  unavailable:
+    en: "Unavailable"
+    zh-CN: "不可用"
+  errors:
+    en: "Read errors"
+    zh-CN: "读取失败"
+  compare_note:
+    en: "Review differences before applying."
+    zh-CN: "核对差异后按需应用。"
+  first:
+    en: "Save your preferred settings, then select a profile here to check at launch."
+    zh-CN: "先保存一份常用设置，再回到这里选中方案。以后打开时会自动核对。"
+  review:
+    en: "Review"
+    zh-CN: "查看差异"
+  empty:
+    en: "No matches. Try a shorter keyword."
+    zh-CN: "未找到匹配项，试试更短的关键词。"
+  favorites:
+    en: "Favorites"
+    zh-CN: "我的收藏"
+  hint:
+    en: "Search for a tool, then use the bookmark to keep it here."
+    zh-CN: "在搜索结果中点击书签，就能把常用功能收藏到首页。"
+  recent:
+    en: "Recent changes"
+    zh-CN: "最近修改"
+  no_history:
+    en: "Changes made in Sill will appear here."
+    zh-CN: "通过 Sill 修改设置后，记录会显示在这里。"
+  more:
+    en: "Show all"
+    zh-CN: "展开全部"
+  less:
+    en: "Collapse"
+    zh-CN: "收起"
+  clear:
+    en: "Clear history"
+    zh-CN: "清空记录"
+  confirm_clear:
+    en: "Clear local history? Your backups will stay intact."
+    zh-CN: "清空本机修改记录？原始备份仍会保留。"
+
+audio:
+  settings:
+    en: "Windows sound settings"
+    zh-CN: "系统声音设置"
+  error:
+    en: "Couldn’t complete the audio operation"
+    zh-CN: "声音操作未完成"
+  empty:
+    en: "No active playback device"
+    zh-CN: "没有可用的播放设备"
+  connect:
+    en: "Connect headphones or speakers and refresh. If Windows Audio is unavailable, check sound settings."
+    zh-CN: "接入耳机或扬声器后刷新。若 Windows 音频服务不可用，请检查系统声音设置。"
+  current:
+    en: "Default playback device"
+    zh-CN: "默认播放设备"
+  unavailable:
+    en: "Output changed or unavailable. Refresh to check."
+    zh-CN: "设备不可用或已在其他地方切换，请刷新核对。"
+  media:
+    en: "Current media output"
+    zh-CN: "当前媒体输出"
+  switch:
+    en: "Use this device"
+    zh-CN: "切换到此设备"
+  undo:
+    en: "Restore original playback devices"
+    zh-CN: "还原原播放设备"
+  levels:
+    en: "Volume mixer"
+    zh-CN: "音量混合器"
+  note:
+    en: "Shows sessions on the current media output. Adjustments take effect immediately. Restore before closing an app or changing devices."
+    zh-CN: "仅显示当前媒体设备的音频会话。调整立即生效，可在关闭应用或切换设备前还原。"
+  silent:
+    en: "Start playing audio, then refresh."
+    zh-CN: "请播放声音后刷新。"
+  master:
+    en: "Master volume"
+    zh-CN: "主音量"
+
+layouts:
+  settings:
+    en: "Display settings"
+    zh-CN: "显示设置"
+  note:
+    en: "Only visible, responsive windows in normal mode are included. Minimized and maximized windows stay put."
+    zh-CN: "仅处理正常显示且有响应的窗口。最小化和最大化的窗口会保留原状。"
+  slot:
+    en: "Layout %{slot}"
+    zh-CN: "布局 %{slot}"
+  count:
+    en: "%{count} windows"
+    zh-CN: "%{count} 个窗口"
+  save:
+    en: "Save"
+    zh-CN: "保存"
+  recall:
+    en: "Arrange"
+    zh-CN: "套用"
+  gather:
+    en: "Move here"
+    zh-CN: "移到这里"
+  primary:
+    en: "Primary"
+    zh-CN: "主屏"
+  undo:
+    en: "Undo moves"
+    zh-CN: "撤销移动"
+  check:
+    en: "Move %{count} windows?"
+    zh-CN: "移动 %{count} 个窗口？"
+  replace:
+    en: "Save current positions in layout %{slot}?"
+    zh-CN: "保存当前位置到布局 %{slot}？"
+  detail:
+    en: "This replaces any previous layout in this slot. Only app names and placement data are saved."
+    zh-CN: "会替换该位置的已有布局。只保存程序名称、标识和位置数据。"
+  skip:
+    en: "Skipped %{count} unavailable or ambiguous windows"
+    zh-CN: "跳过 %{count} 个无法匹配或已变化的窗口"
+  move:
+    en: "Move"
+    zh-CN: "移动"
+  error:
+    en: "Could not finish. Refresh to review the current positions."
+    zh-CN: "未能完成，请刷新并检查当前位置。"
+  current:
+    en: "Current windows · %{count}"
+    zh-CN: "当前窗口 · %{count}"
+
+files:
+  choose:
+    en: "Choose a file"
+    zh-CN: "选择文件"
+  compare:
+    en: "Compare with…"
+    zh-CN: "与另一文件比较…"
+  note:
+    en: "Files are read locally. Hashing and comparison read the entire file and may download online-only files."
+    zh-CN: "仅在本机检查。校验或比较会读取完整文件，可能触发云端文件下载。"
+  hint:
+    en: "Choose one file to inspect its path and check which apps Windows reports are using it. This never closes a process."
+    zh-CN: "选择文件后，可以检查路径并查看 Windows 报告的占用程序。不会关闭任何进程。"
+  hash:
+    en: "Calculate SHA-256"
+    zh-CN: "计算 SHA-256"
+  copy:
+    en: "Copy"
+    zh-CN: "复制"
+  copied:
+    en: "Copied to clipboard"
+    zh-CN: "已复制到剪贴板"
+  path:
+    en: "Copy path"
+    zh-CN: "复制路径"
+  extended:
+    en: "Copy extended path"
+    zh-CN: "复制长路径格式"
+  size:
+    en: "%{bytes} bytes · %{units} UTF-16 units"
+    zh-CN: "%{bytes} 字节 · 路径长度 %{units} 个 UTF-16 单元"
+  long:
+    en: "This exceeds the classic 259-unit limit. Older apps may fail to open it. Lock lookup is unavailable for this path."
+    zh-CN: "超出传统路径的 259 个单元限制，旧程序可能无法打开。此路径不支持占用查询。"
+  holders:
+    en: "Apps using this file"
+    zh-CN: "正在使用此文件的程序"
+  none:
+    en: "Restart Manager reported no apps. Some types of locks are invisible to Windows tools."
+    zh-CN: "重新启动管理器未报告占用程序，部分文件锁可能无法检测。"
+  unavailable:
+    en: "Windows could not check this file for locks."
+    zh-CN: "Windows 无法检查此文件的占用情况。"
+  same:
+    en: "Same size and SHA-256"
+    zh-CN: "大小和 SHA-256 一致"
+  different:
+    en: "File contents differ"
+    zh-CN: "文件内容不同"
+  error:
+    en: "Could not read the file"
+    zh-CN: "无法读取文件"
+  working:
+    en: "Reading file…"
+    zh-CN: "正在读取文件…"
+
+updates:
+  check:
+    en: "Check for updates"
+    zh-CN: "检查更新"
+  busy:
+    en: "Working…"
+    zh-CN: "正在处理…"
+  auto:
+    en: "Check and download on startup"
+    zh-CN: "启动时检查并下载更新"
+  note:
+    en: "Contact GitHub for stable releases. Verified ZIPs stay in your local Sill folder. Unpack the update yourself to switch versions."
+    zh-CN: "连接 GitHub 检查正式版。校验通过的压缩包保存在本机 Sill 目录，手动解压后即可切换版本。"
+  releases:
+    en: "GitHub releases"
+    zh-CN: "GitHub 发布页"
+  current:
+    en: "You have the latest version."
+    zh-CN: "已是最新版。"
+  none:
+    en: "No published releases were found."
+    zh-CN: "暂未找到公开发布的正式版。"
+  badge:
+    en: "Update available"
+    zh-CN: "有新版本"
+  new:
+    en: "Sill %{version} is available"
+    zh-CN: "发现 Sill %{version}"
+  download:
+    en: "Download and verify"
+    zh-CN: "下载并校验"
+  ready:
+    en: "SHA-256 verified. Unpack the ZIP in a new folder to keep your current version."
+    zh-CN: "SHA-256 校验通过。请解压到新目录，保留当前版本。"
+  show:
+    en: "Show ZIP"
+    zh-CN: "定位压缩包"
+  error:
+    en: "Could not complete the update. Your installed version is unchanged."
+    zh-CN: "更新操作未完成，现有版本未受影响。"

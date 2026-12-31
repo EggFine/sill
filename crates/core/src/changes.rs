@@ -179,7 +179,17 @@ pub type Report = Vec<(Id, ResultKind)>;
 /// Preflight all selected entries. Recheck each immediately before writing,
 /// since an earlier step may have waited for a permission prompt.
 pub fn restore(items: &[Change]) -> Report {
-    execute(items, Id::read, Id::restore)
+    let report = execute(items, Id::read, Id::restore);
+    for (id, result) in &report {
+        if *result == ResultKind::Restored {
+            match id {
+                Id::Menu(..) => crate::home::record("context_menu", "restore"),
+                Id::Warning => crate::home::record("open_warning", "restore"),
+                _ => {}
+            }
+        }
+    }
+    report
 }
 
 fn execute(

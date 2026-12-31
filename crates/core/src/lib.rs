@@ -8,17 +8,23 @@
 //! of the program, which does one step and ends. So every program built on
 //! this crate calls [`run_elevated_step`] first thing in `main`.
 
+pub mod audio;
 pub mod changes;
 pub mod context_menu;
 mod enhancements;
 pub mod explorer;
+pub mod files;
 pub mod folders;
+pub mod home;
+pub mod layouts;
+mod local;
 pub mod open_warning;
 pub mod personalization;
 pub mod profiles;
 pub mod special;
 pub mod startup;
 mod sys;
+pub mod updates;
 
 use std::process::ExitCode;
 

@@ -562,7 +562,9 @@ pub fn change(item: &Item, action: Action) -> Result<()> {
     store(item.source).update(item, action, || {
         ensure!(!managed(item.source)?, "managed startup entry");
         Ok(target(item.source, &item.name)?.fingerprint)
-    })
+    })?;
+    crate::home::record("startup", action.id());
+    Ok(())
 }
 
 #[cfg(test)]
