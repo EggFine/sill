@@ -70,8 +70,9 @@ impl Store for Memory {
 
 #[test]
 fn every_supported_value_and_absent_key_round_trip_exactly() -> Result<()> {
-    for (index, setting) in Setting::ALL.iter().copied().enumerate() {
-        assert!(!Setting::ALL[..index].iter().any(|s| s.id() == setting.id()));
+    let catalog: Vec<_> = Setting::catalog().collect();
+    for (index, setting) in catalog.iter().copied().enumerate() {
+        assert!(!catalog[..index].iter().any(|s| s.id() == setting.id()));
         for raw in [None, Some(0), Some(1), Some(2), Some(3)] {
             if setting.decode(raw) == Other {
                 continue;

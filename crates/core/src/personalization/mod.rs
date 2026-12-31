@@ -11,6 +11,12 @@ use windows::Windows;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
+    Navigation,
+    Views,
+    Extensions,
+    Suggestions,
+    SearchContent,
+    Tips,
     Desktop,
     Taskbar,
     Appearance,
@@ -18,10 +24,18 @@ pub enum Group {
 }
 
 impl Group {
+    pub const EXPLORER: [Self; 3] = [Self::Navigation, Self::Views, Self::Extensions];
+    pub const QUIET: [Self; 3] = [Self::Suggestions, Self::SearchContent, Self::Tips];
     pub const ALL: [Self; 4] = [Self::Desktop, Self::Taskbar, Self::Appearance, Self::Mouse];
 
     pub fn id(self) -> &'static str {
         match self {
+            Self::Suggestions => "suggestions",
+            Self::SearchContent => "search-content",
+            Self::Tips => "tips",
+            Self::Navigation => "navigation",
+            Self::Views => "views",
+            Self::Extensions => "extensions",
             Self::Desktop => "desktop",
             Self::Taskbar => "taskbar",
             Self::Appearance => "appearance",
@@ -32,6 +46,31 @@ impl Group {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Setting {
+    Expand,
+    ShowAll,
+    Libraries,
+    HideEmpty,
+    DefaultView,
+    DownloadGroups,
+    FullPath,
+    Compact,
+    StatusBar,
+    IconsOnly,
+    SendTo,
+    GiveAccess,
+    Share,
+    Previous,
+    StartTips,
+    SettingsTips,
+    ExplorerTips,
+    CopilotNudges,
+    CopilotButton,
+    Highlights,
+    StoreSuggestions,
+    WindowsTips,
+    Welcome,
+    FinishSetup,
+    Promotions,
     Computer,
     RecycleBin,
     UserFiles,
@@ -49,6 +88,42 @@ pub enum Setting {
 }
 
 impl Setting {
+    pub const EXPLORER: [Self; 14] = [
+        Self::Expand,
+        Self::ShowAll,
+        Self::Libraries,
+        Self::HideEmpty,
+        Self::DefaultView,
+        Self::DownloadGroups,
+        Self::FullPath,
+        Self::Compact,
+        Self::StatusBar,
+        Self::IconsOnly,
+        Self::SendTo,
+        Self::GiveAccess,
+        Self::Share,
+        Self::Previous,
+    ];
+    pub const QUIET: [Self; 11] = [
+        Self::StartTips,
+        Self::SettingsTips,
+        Self::ExplorerTips,
+        Self::CopilotNudges,
+        Self::CopilotButton,
+        Self::Highlights,
+        Self::StoreSuggestions,
+        Self::WindowsTips,
+        Self::Welcome,
+        Self::FinishSetup,
+        Self::Promotions,
+    ];
+    pub fn catalog() -> impl Iterator<Item = Self> {
+        Self::ALL
+            .into_iter()
+            .chain(Self::QUIET)
+            .chain(Self::EXPLORER)
+    }
+
     pub const ALL: [Self; 14] = [
         Self::Computer,
         Self::RecycleBin,
@@ -68,6 +143,31 @@ impl Setting {
 
     pub fn id(self) -> &'static str {
         match self {
+            Self::StartTips => "start-tips",
+            Self::SettingsTips => "settings-tips",
+            Self::ExplorerTips => "sync-tips",
+            Self::CopilotNudges => "copilot-nudges",
+            Self::CopilotButton => "copilot-button",
+            Self::Highlights => "highlights",
+            Self::StoreSuggestions => "store-suggestions",
+            Self::WindowsTips => "windows-tips",
+            Self::Welcome => "welcome",
+            Self::FinishSetup => "finish-setup",
+            Self::Promotions => "promotions",
+            Self::Expand => "expand-current",
+            Self::ShowAll => "nav-all",
+            Self::Libraries => "libraries",
+            Self::HideEmpty => "hide-empty",
+            Self::DefaultView => "default-view",
+            Self::DownloadGroups => "download-groups",
+            Self::FullPath => "full-path",
+            Self::Compact => "compact",
+            Self::StatusBar => "status-bar",
+            Self::IconsOnly => "icons-only",
+            Self::SendTo => "send-to",
+            Self::GiveAccess => "give-access",
+            Self::Share => "share",
+            Self::Previous => "previous-versions",
             Self::Computer => "desktop-pc",
             Self::RecycleBin => "recycle-bin",
             Self::UserFiles => "user-files",
@@ -97,6 +197,21 @@ impl Setting {
                 Group::Appearance
             }
             Self::Acceleration => Group::Mouse,
+            Self::Expand | Self::ShowAll | Self::Libraries | Self::HideEmpty => Group::Navigation,
+            Self::DefaultView
+            | Self::DownloadGroups
+            | Self::FullPath
+            | Self::Compact
+            | Self::StatusBar
+            | Self::IconsOnly => Group::Views,
+            Self::SendTo | Self::GiveAccess | Self::Share | Self::Previous => Group::Extensions,
+            Self::StartTips
+            | Self::SettingsTips
+            | Self::ExplorerTips
+            | Self::CopilotNudges
+            | Self::CopilotButton => Group::Suggestions,
+            Self::Highlights | Self::StoreSuggestions => Group::SearchContent,
+            Self::WindowsTips | Self::Welcome | Self::FinishSetup | Self::Promotions => Group::Tips,
         }
     }
 
@@ -105,6 +220,7 @@ impl Setting {
     pub fn options(self) -> &'static [State] {
         use State::*;
         match self {
+            Self::DefaultView => &[Details, List, Tiles, Content, Icons],
             Self::Alignment => &[Left, Center],
             Self::Search => &[Hidden, Icon, Box, Label],
             Self::SystemTheme | Self::AppsTheme => &[Dark, Light],
@@ -118,6 +234,7 @@ impl Setting {
             return match self {
                 Self::RecycleBin | Self::Widgets | Self::TaskView | Self::Transparency => State::On,
                 Self::Animation | Self::Acceleration => State::Other,
+                _ if self.group() == Group::Extensions => State::On,
                 _ if self.group() == Group::Desktop => State::Off,
                 _ => State::Inherited,
             };
@@ -183,6 +300,24 @@ pub enum Applied {
     Done,
     Failed(String),
     NotRun,
+}
+
+/// Opt-in preview. Never replace a pending edit or implicitly hide a pinned app.
+pub fn quiet_preset(current: impl IntoIterator<Item = (Setting, Status)>) -> Vec<Edit> {
+    current
+        .into_iter()
+        .filter(|(s, v)| {
+            Setting::QUIET.contains(s)
+                && *s != Setting::CopilotButton
+                && v.access == Access::Ready
+                && matches!(v.value, State::On | State::Inherited)
+        })
+        .map(|(setting, status)| Edit {
+            setting,
+            before: status.value,
+            after: State::Off,
+        })
+        .collect()
 }
 
 pub type Report = Vec<(Setting, Applied)>;

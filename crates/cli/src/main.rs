@@ -2,6 +2,8 @@
 
 #![forbid(unsafe_code)]
 
+mod profiles;
+
 use std::process::ExitCode;
 
 use anyhow::{Result, ensure};
@@ -9,6 +11,7 @@ use sill_core::changes::{self, ResultKind, State};
 use sill_core::context_menu::{self, Presenter, Style};
 use sill_core::folders::Setting;
 use sill_core::personalization::{self, Access, Applied, Edit, Setting as Personal};
+use sill_core::special::Feature;
 use sill_core::{Outcome, explorer, open_warning};
 
 const USAGE: &str = "\
@@ -19,6 +22,22 @@ Commands:
   folders <name> on|off|restore  Set extensions, hidden, this-pc or recent
   personalize                    List per-user preferences and their choices
   personalize <name> <choice>    Apply one preference (use restore <name> to undo)
+  quiet                          List suggestions, tips and search controls
+  quiet <name> on|off            Set an available per-user preference
+  quiet preset [--confirm]       Preview or apply available suggestions and tips
+  quiet web-suggestions off|restore --confirm   Separate administrator step
+  explorer                       Show navigation, views and classic menu options
+  explorer <name> <choice>       Change a supported Explorer preference
+  explorer duplicate-drives|downloads-grouping off|restore --confirm
+  startup [list]                 Show sign-in entries without command arguments
+  startup enable|disable|restore ID --confirm   Change one current-user entry
+  profiles list                  List local profiles
+  profiles save NAME [id ...]    Save available settings or the selected ones
+  profiles show NAME             Compare with this PC
+  profiles apply NAME [id ...] --confirm
+  profiles import FILE           Save JSON without applying
+  profiles export NAME FILE      Write a new .json file
+  profiles delete NAME --confirm Remove a local profile
   changes                        List Sill backups with their IDs
   restore <id>                   Restore a single unchanged entry
   restore all --confirm          Restore all unchanged entries, skipping conflicts
@@ -40,8 +59,60 @@ fn main() -> ExitCode {
 
 fn run(args: &[&str]) -> ExitCode {
     let done = match args {
+        ["startup"] | ["startup", "list"] => startup(None).map(|_| Outcome::Set),
+        [
+            "startup",
+            action @ ("enable" | "disable" | "restore"),
+            id,
+            "--confirm",
+        ] => startup(Some((action, id))).map(|_| Outcome::Set),
+        ["profiles", rest @ ..] => return profiles::run(rest),
         ["status"] => status().map(|_| Outcome::Set),
-        ["personalize"] => preferences().map(|_| Outcome::Set),
+        ["personalize"] => preferences(&Personal::ALL).map(|_| Outcome::Set),
+        ["explorer"] => preferences(&Personal::EXPLORER).and_then(|_| {
+            for feature in [Feature::Drives, Feature::Downloads] {
+                println!("  {}  {:?}", feature.id(), feature.status()?);
+            }
+            Ok(Outcome::Set)
+        }),
+        [
+            "explorer",
+            name @ ("duplicate-drives" | "downloads-grouping"),
+            action @ ("off" | "restore"),
+            "--confirm",
+        ] => {
+            let feature = if *name == "duplicate-drives" {
+                Feature::Drives
+            } else {
+                Feature::Downloads
+            };
+            feature.set(*action == "restore")
+        }
+        ["explorer", name, choice] => {
+            let Some((s, after)) = find_preference(&Personal::EXPLORER, name, choice) else {
+                return usage();
+            };
+            apply_preference(s, after).map(|()| Outcome::Set)
+        }
+        ["quiet"] => preferences(&Personal::QUIET).and_then(|_| {
+            println!("  web-suggestions  {:?} (admin)", Feature::Web.status()?);
+            Ok(Outcome::Set)
+        }),
+        ["quiet", "preset"] | ["quiet", "preset", "--confirm"] => {
+            quiet(args.len() == 3).map(|_| Outcome::Set)
+        }
+        [
+            "quiet",
+            "web-suggestions",
+            action @ ("off" | "restore"),
+            "--confirm",
+        ] => Feature::Web.set(*action == "restore"),
+        ["quiet", name, choice] => {
+            let Some((s, after)) = find_preference(&Personal::QUIET, name, choice) else {
+                return usage();
+            };
+            apply_preference(s, after).map(|()| Outcome::Set)
+        }
         ["personalize", name, choice] => {
             let Some((setting, after)) = preference(name, choice) else {
                 return usage();
@@ -177,7 +248,80 @@ fn restore(name: Option<&str>) -> Result<Outcome> {
 }
 
 fn preference(name: &str, choice: &str) -> Option<(Personal, State)> {
-    let setting = Personal::ALL.into_iter().find(|s| s.id() == name)?;
+    find_preference(&Personal::ALL, name, choice)
+}
+
+fn startup(edit: Option<(&str, &str)>) -> Result<()> {
+    use sill_core::startup::{self, Action};
+    let list = startup::list();
+    if let Some((action, id)) = edit {
+        let mut items = list.items.iter().filter(|i| i.id == id);
+        let item = items
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("unknown startup ID, list again"))?;
+        ensure!(items.next().is_none(), "ambiguous ID");
+        let action = match action {
+            "enable" => Action::Enable,
+            "disable" => Action::Disable,
+            "restore" => Action::Restore,
+            _ => anyhow::bail!("unknown startup operation"),
+        };
+        startup::change(item, action)?;
+        println!("{}  {} (next sign-in)", item.id, action.id());
+        return Ok(());
+    }
+    for item in list.items {
+        let state = match item.enabled {
+            Some(true) => "enabled",
+            Some(false) => "disabled",
+            None => "unknown",
+        };
+        println!(
+            "{}  {}  {}  {:?}{}  {}  {}  {}  {}  {}",
+            item.id,
+            item.source.id(),
+            state,
+            item.access,
+            if item.missing { " (missing)" } else { "" },
+            item.action().map_or("read-only", Action::id),
+            item.name.escape_debug(),
+            item.path.as_deref().unwrap_or("-"),
+            item.company.as_deref().unwrap_or("-"),
+            item.description.as_deref().unwrap_or("-")
+        );
+    }
+    for e in &list.errors {
+        eprintln!("{e}");
+    }
+    ensure!(list.errors.is_empty(), "startup list incomplete");
+    Ok(())
+}
+fn quiet(apply: bool) -> Result<()> {
+    let mut available = Vec::new();
+    for setting in Personal::QUIET {
+        match setting.status() {
+            Ok(v) if v.access == Access::Ready => available.push((setting, v)),
+            Ok(v) => eprintln!("Skipped {} ({:?})", setting.id(), v.access),
+            Err(e) => eprintln!("Skipped {} ({e:#})", setting.id()),
+        }
+    }
+    let edits = personalization::quiet_preset(available);
+    for e in &edits {
+        println!("{}  {} -> off", e.setting.id(), e.before.id());
+    }
+    println!("{} changes", edits.len());
+    if apply {
+        let mut ok = true;
+        for (s, out) in personalization::apply(&edits) {
+            println!("{}  {out:?}", s.id());
+            ok &= matches!(out, Applied::Done);
+        }
+        ensure!(ok, "some preferences were not applied");
+    }
+    Ok(())
+}
+fn find_preference(settings: &[Personal], name: &str, choice: &str) -> Option<(Personal, State)> {
+    let setting = settings.iter().copied().find(|s| s.id() == name)?;
     let after = setting
         .options()
         .iter()
@@ -209,9 +353,9 @@ fn apply_preference(setting: Personal, after: State) -> Result<()> {
     }
 }
 
-fn preferences() -> Result<()> {
+fn preferences(settings: &[Personal]) -> Result<()> {
     let mut failed = false;
-    for setting in Personal::ALL {
+    for &setting in settings {
         let choices = setting
             .options()
             .iter()
@@ -249,7 +393,7 @@ fn status() -> Result<()> {
         println!("  {:18} {}", s.id(), State::switch(s.status()?).id());
     }
     println!("Personalization");
-    let personal = preferences();
+    let personal = preferences(&Personal::ALL);
     let menu = context_menu::status()?;
     let style = match menu.style {
         Style::Modern => "modern (Windows 11)",
@@ -336,6 +480,13 @@ mod tests {
             &["personalize", "widgets", "center"],
             &["personalize", "unrecognized", "on"],
             &["open-warning", "quiet"],
+            &["quiet", "web-suggestions", "off"],
+            &["quiet", "alignment", "left"],
+            &["explorer", "duplicate-drives", "off"],
+            &["explorer", "downloads-grouping", "off"],
+            &["explorer", "default-view", "on"],
+            &["startup", "disable", "id"],
+            &["startup", "remove", "id", "--confirm"],
             &["folders", "bad", "on"],
             &["folders", "hidden", "bad"],
         ] {

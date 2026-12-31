@@ -16,6 +16,8 @@ use crate::pages::context_menu::{self, ContextMenuPage};
 use crate::pages::folders::{self, FoldersPage};
 use crate::pages::open_warning::{self, OpenWarningPage};
 use crate::pages::personalization::{self, PersonalizationPage};
+use crate::pages::profiles::{self, ProfilesPage};
+use crate::pages::startup::{self, StartupPage};
 use crate::{APP_NAME, app_icon, app_text};
 use sill_core::personalization::Group;
 
@@ -26,6 +28,8 @@ const PAGE_WIDTH: Rems = Rems(48.);
 /// What the pages ask of Windows.
 #[derive(Clone, Copy)]
 pub struct Tools {
+    pub profiles: profiles::Tool,
+    pub startup: startup::Tool,
     pub folders: folders::Tool,
     pub personalization: personalization::Tool,
     pub changes: changes::Tool,
@@ -35,6 +39,8 @@ pub struct Tools {
 
 impl Tools {
     pub const WINDOWS: Tools = Tools {
+        profiles: profiles::Tool::WINDOWS,
+        startup: startup::Tool::WINDOWS,
         folders: folders::Tool::WINDOWS,
         personalization: personalization::Tool::WINDOWS,
         changes: changes::Tool::WINDOWS,
@@ -45,8 +51,12 @@ impl Tools {
 
 pub struct Shell {
     page: Page,
+    profiles: Entity<ProfilesPage>,
+    startup: Entity<StartupPage>,
     folders: Entity<FoldersPage>,
     personalization: Entity<PersonalizationPage>,
+    quiet: Entity<PersonalizationPage>,
+    advanced: Entity<PersonalizationPage>,
     changes: Entity<ChangesPage>,
     context_menu: Entity<ContextMenuPage>,
     open_warning: Entity<OpenWarningPage>,
@@ -66,10 +76,35 @@ impl Shell {
     ) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        let personalization =
-            cx.new(|cx| PersonalizationPage::new(group, tools.personalization, window, cx));
+        let choose = |groups: &[Group]| {
+            if groups.contains(&group) {
+                group
+            } else {
+                groups[0]
+            }
+        };
+        let advanced = cx.new(|cx| {
+            PersonalizationPage::new(choose(&Group::EXPLORER), tools.personalization, window, cx)
+        });
+        cx.observe(&advanced, |_, _, cx| cx.notify()).detach();
+        let personalization = cx.new(|cx| {
+            PersonalizationPage::new(choose(&Group::ALL), tools.personalization, window, cx)
+        });
         cx.observe(&personalization, |_, _, cx| cx.notify())
             .detach();
+        let quiet = cx.new(|cx| {
+            PersonalizationPage::new(choose(&Group::QUIET), tools.personalization, window, cx)
+        });
+        cx.observe(&quiet, |_, _, cx| cx.notify()).detach();
+        let startup = cx.new(|_| StartupPage::new(tools.startup));
+        if page == Page::Startup {
+            startup.update(cx, |v, cx| v.read(window, cx));
+        }
+        let profiles = cx.new(|cx| ProfilesPage::new(tools.profiles, window, cx));
+        cx.observe(&profiles, |_, _, cx| cx.notify()).detach();
+        if page == Page::Profiles {
+            profiles.update(cx, |v, cx| v.read(window, cx));
+        }
         let changes = cx.new(|cx| ChangesPage::new(tools.changes, window, cx));
         if page == Page::Changes {
             changes.update(cx, |view, cx| view.read(window, cx));
@@ -77,6 +112,10 @@ impl Shell {
         Self {
             page,
             personalization,
+            quiet,
+            advanced,
+            profiles,
+            startup,
             folders: cx.new(|cx| FoldersPage::new(tools.folders, window, cx)),
             changes,
             context_menu: cx.new(|cx| ContextMenuPage::new(tools.context_menu, window, cx)),
@@ -93,9 +132,13 @@ impl Shell {
             // A change or restore on another page may have invalidated
             // this page's snapshot without the window losing focus.
             match page {
+                Page::Advanced => self.advanced.update(cx, |v, cx| v.read(window, cx)),
+                Page::Quiet => self.quiet.update(cx, |v, cx| v.read(window, cx)),
                 Page::Personalization => self
                     .personalization
                     .update(cx, |view, cx| view.read(window, cx)),
+                Page::Startup => self.startup.update(cx, |v, cx| v.read(window, cx)),
+                Page::Profiles => self.profiles.update(cx, |view, cx| view.read(window, cx)),
                 Page::Changes => self.changes.update(cx, |view, cx| view.read(window, cx)),
                 Page::Folders => self.folders.update(cx, |view, cx| view.read(window, cx)),
                 Page::ContextMenu => self
@@ -177,7 +220,11 @@ impl Shell {
             .map(|page| {
                 NavItem::new(page.id(), page.icon(), page.title())
                     .active(page == self.page)
-                    .dirty(page == Page::Personalization && self.personalization.read(cx).pending())
+                    .dirty(
+                        page == Page::Personalization && self.personalization.read(cx).pending()
+                            || page == Page::Advanced && self.advanced.read(cx).pending()
+                            || page == Page::Quiet && self.quiet.read(cx).pending(),
+                    )
             })
             .collect();
         Sidebar::new(&self.nav_scroll)
@@ -194,6 +241,12 @@ impl Shell {
         let page = self.page;
         let actions = if page == Page::Personalization {
             self.personalization.update(cx, |view, cx| view.actions(cx))
+        } else if page == Page::Advanced {
+            self.advanced.update(cx, |v, cx| v.actions(cx))
+        } else if page == Page::Quiet {
+            self.quiet.update(cx, |v, cx| v.actions(cx))
+        } else if page == Page::Profiles {
+            self.profiles.update(cx, |view, cx| view.actions(cx))
         } else {
             None
         };
@@ -208,8 +261,12 @@ impl Shell {
                     .child(page.summary()),
             );
         let body = match page {
+            Page::Advanced => self.advanced.clone().into_any_element(),
+            Page::Quiet => self.quiet.clone().into_any_element(),
             Page::Personalization => self.personalization.clone().into_any_element(),
             Page::Folders => self.folders.clone().into_any_element(),
+            Page::Startup => self.startup.clone().into_any_element(),
+            Page::Profiles => self.profiles.clone().into_any_element(),
             Page::Changes => self.changes.clone().into_any_element(),
             Page::ContextMenu => self.context_menu.clone().into_any_element(),
             Page::OpenWarning => self.open_warning.clone().into_any_element(),
@@ -333,6 +390,7 @@ mod tests {
 
     /// A Windows of the tests' own: nothing here reaches the real one.
     struct Fake {
+        startup: bool,
         style: Style,
         desktop: u32,
         declines: bool,
@@ -346,7 +404,7 @@ mod tests {
     thread_local! {
         // Background work runs on the test's own thread.
         static FAKE: RefCell<Fake> = const {
-            RefCell::new(Fake { style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
+            RefCell::new(Fake { startup:false, style: Style::Modern, desktop: 1, declines: false, breaks: false, asks: true, pending: false, edits: Vec::new(), preferences: Vec::new() })
         };
     }
 
@@ -356,10 +414,18 @@ mod tests {
 
     fn initial(s: Personal) -> State {
         match s {
+            Personal::DefaultView => State::Details,
+            Personal::SendTo | Personal::GiveAccess | Personal::Share | Personal::Previous => {
+                State::On
+            }
             Personal::Alignment => State::Center,
             Personal::Search => State::Icon,
             Personal::SystemTheme | Personal::AppsTheme => State::Light,
-            Personal::RecycleBin
+            Personal::StartTips
+            | Personal::WindowsTips
+            | Personal::Highlights
+            | Personal::CopilotButton
+            | Personal::RecycleBin
             | Personal::TaskView
             | Personal::Transparency
             | Personal::Animation
@@ -369,7 +435,82 @@ mod tests {
     }
 
     const TOOLS: Tools = Tools {
+        startup: crate::pages::startup::Tool {
+            read: || {
+                use sill_core::startup::*;
+                let saved = fake(|f| f.startup);
+                Inventory {
+                    items: vec![Item {
+                        id: "demo".into(),
+                        revision: "1".into(),
+                        name: "OneDrive".into(),
+                        company: Some("Microsoft Corporation".into()),
+                        description: Some("Microsoft OneDrive".into()),
+                        source: Source::Run,
+                        enabled: Some(!saved),
+                        missing: false,
+                        access: Access::Ready,
+                        saved,
+                        path: Some(r"C:\Program Files\Microsoft OneDrive\OneDrive.exe".into()),
+                    }],
+                    errors: Vec::new(),
+                }
+            },
+            change: |_, action| {
+                fake(|f| f.startup = action == sill_core::startup::Action::Disable);
+                Ok(())
+            },
+            settings: |_| {},
+        },
+        profiles: crate::pages::profiles::Tool {
+            list: || Ok(vec!["Desk".to_string()]),
+            load: |name| {
+                sill_core::profiles::Profile::new(
+                    name.to_string(),
+                    [Setting::Extensions, Setting::Hidden]
+                        .into_iter()
+                        .map(|s| sill_core::profiles::Choice {
+                            id: Id::Folder(s),
+                            value: State::On,
+                        })
+                        .collect(),
+                )
+            },
+            save: |_| Ok(()),
+            remove: |_| Ok(()),
+            import: |_| bail!("broken"),
+            export: |_, _| Ok(()),
+            scan: |profile| {
+                [Setting::Extensions, Setting::Hidden]
+                    .into_iter()
+                    .map(|s| sill_core::profiles::Row {
+                        id: Id::Folder(s),
+                        status: Ok(Preference {
+                            value: if fake(|f| f.edits.contains(&s)) {
+                                State::On
+                            } else {
+                                State::Off
+                            },
+                            access: Access::Ready,
+                        }),
+                        target: profile.map(|_| State::On),
+                    })
+                    .collect()
+            },
+            apply: |rows| {
+                rows.iter()
+                    .map(|r| {
+                        if let Id::Folder(s) = r.id {
+                            fake(|f| f.edits.push(s));
+                        }
+                        (r.id, Applied::Done)
+                    })
+                    .collect()
+            },
+        },
         personalization: personalization::Tool {
+            extra: |_| Ok(sill_core::special::Status::Available),
+            set_extra: |_, _| Ok(Outcome::Declined),
             read: |s| {
                 let value = fake(|f| {
                     f.preferences
@@ -696,6 +837,84 @@ mod tests {
         step(window, cx, |window, _| {
             assert_eq!(window.find("extensions").checked(), Some(false));
         });
+    }
+
+    #[gpui_kit::test]
+    async fn applying_a_profile_requires_confirmation_and_only_writes_selected_rows(
+        cx: &mut TestAppContext,
+    ) {
+        let (window, _shell) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-profiles", cx);
+        click("profile-extensions", cx);
+        click("profile-commit", cx);
+        click("confirm-no", cx);
+        assert!(fake(|f| f.edits.is_empty()));
+        click("profile-commit", cx);
+        click("confirm-yes", cx);
+        assert_eq!(fake(|f| f.edits.clone()), [Setting::Extensions]);
+    }
+
+    #[gpui_kit::test]
+    async fn quiet_preset_is_a_preview_and_skips_pinned_buttons(cx: &mut TestAppContext) {
+        let (window, _shell) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-quiet", cx);
+        click("quiet-preset", cx);
+        assert!(fake(|f| f.preferences.is_empty()));
+        click("remove-highlights", cx);
+        click("personal-apply", cx);
+        assert_eq!(
+            fake(|f| f.preferences.clone()),
+            [
+                (Personal::StartTips, State::Off),
+                (Personal::WindowsTips, State::Off)
+            ]
+        );
+    }
+    #[gpui_kit::test]
+    async fn startup_requires_confirmation_and_can_be_restored(cx: &mut TestAppContext) {
+        let (window, _shell) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-startup", cx);
+        click("startup-demo", cx);
+        click("confirm-no", cx);
+        assert!(!fake(|f| f.startup));
+        click("startup-demo", cx);
+        click("confirm-yes", cx);
+        assert!(fake(|f| f.startup));
+        click("startup-demo", cx);
+        click("confirm-yes", cx);
+        assert!(!fake(|f| f.startup));
+    }
+    #[gpui_kit::test]
+    async fn explorer_changes_across_groups_and_restores_a_menu_entry(cx: &mut TestAppContext) {
+        let (window, _shell) = open(cx).await;
+        let click =
+            |id: &'static str, cx: &mut TestAppContext| step(window, cx, |w, cx| w.click(id, cx));
+        click("neo-settings-nav-advanced", cx);
+        click("expand-current", cx);
+        step(window, cx, |w, cx| choose_group(w, "2", cx));
+        click("send-to", cx);
+        click("personal-review", cx);
+        assert!(fake(|f| f.preferences.is_empty()));
+        click("personal-apply", cx);
+        assert_eq!(
+            fake(|f| f.preferences.clone()),
+            [
+                (Personal::Expand, State::On),
+                (Personal::SendTo, State::Off)
+            ]
+        );
+        click("neo-settings-nav-changes", cx);
+        click("restore-send-to", cx);
+        assert_eq!(
+            fake(|f| f.preferences.clone()),
+            [(Personal::Expand, State::On)]
+        );
     }
 
     fn choose_group(window: &mut Window, group: &'static str, cx: &mut App) {

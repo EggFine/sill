@@ -12,15 +12,21 @@ use sill_core::personalization::{self, Access, Applied, Edit, Group, Report, Set
 
 use super::in_background;
 use crate::app_text;
+use sill_core::Outcome;
+use sill_core::special::{Feature, Status as Extra};
 
 #[derive(Clone, Copy)]
 pub struct Tool {
+    pub extra: fn(Feature) -> Result<Extra>,
+    pub set_extra: fn(Feature, bool) -> Result<Outcome>,
     pub read: fn(Setting) -> Result<Status>,
     pub apply: fn(&[Edit]) -> Report,
 }
 
 impl Tool {
     pub const WINDOWS: Self = Self {
+        extra: Feature::status,
+        set_extra: Feature::set,
         read: Setting::status,
         apply: personalization::apply,
     };
@@ -38,6 +44,8 @@ type Options = Rc<[SelectOption<State>]>;
 
 pub struct PersonalizationPage {
     group: Group,
+    extra: Option<Result<Extra>>,
+    extra_error: Option<SharedString>,
     tool: Tool,
     values: Vec<(Setting, Result<Status>)>,
     pending: Vec<Edit>,
@@ -59,6 +67,8 @@ impl PersonalizationPage {
         });
         let mut page = Self {
             group,
+            extra: None,
+            extra_error: None,
             tool,
             values: Vec::new(),
             pending: Vec::new(),
@@ -84,21 +94,167 @@ impl PersonalizationPage {
         }
     }
 
+    fn groups(&self) -> &'static [Group] {
+        if Group::QUIET.contains(&self.group) {
+            &Group::QUIET
+        } else if Group::EXPLORER.contains(&self.group) {
+            &Group::EXPLORER
+        } else {
+            &Group::ALL
+        }
+    }
+    fn settings(&self) -> &'static [Setting] {
+        if Group::QUIET.contains(&self.group) {
+            &Setting::QUIET
+        } else if Group::EXPLORER.contains(&self.group) {
+            &Setting::EXPLORER
+        } else {
+            &Setting::ALL
+        }
+    }
+    fn extra_feature(&self) -> Option<Feature> {
+        match self.group {
+            Group::SearchContent => Some(Feature::Web),
+            Group::Navigation => Some(Feature::Drives),
+            Group::Views => Some(Feature::Downloads),
+            _ => None,
+        }
+    }
+    fn preset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let added = personalization::quiet_preset(self.values.iter().filter_map(|(s, v)| {
+            if self.pending.iter().any(|e| e.setting == *s) {
+                None
+            } else {
+                v.as_ref().ok().map(|v| (*s, *v))
+            }
+        }));
+        if added.is_empty() && self.pending.is_empty() {
+            Toast::success(app_text!("quiet.empty")).show(window, cx);
+            return;
+        }
+        self.report.clear();
+        self.pending.extend(added);
+        self.reviewing = true;
+        cx.notify();
+    }
+
+    fn separate(
+        &mut self,
+        feature: Feature,
+        restore: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.applying {
+            return;
+        }
+        self.applying = true;
+        let tool = self.tool;
+        self.task = Some(in_background(
+            window,
+            cx,
+            move || (tool.set_extra)(feature, restore),
+            |this, out, window, cx| {
+                this.extra_error = match out {
+                    Ok(Outcome::Set) => None,
+                    Ok(Outcome::Declined) => Some(app_text!("declined")),
+                    Err(e) => Some(format!("{e:#}").into()),
+                };
+                this.applying = false;
+                this.read(window, cx);
+            },
+        ));
+    }
+
+    fn special_row(&self, feature: Feature, cx: &mut Context<Self>) -> Div {
+        let title = app_text!(&format!("special.{}", feature.id()));
+        let note = app_text!(&format!("special.{}-note", feature.id()));
+        let row = SettingRow::new(title.clone()).wide(true);
+        let mut card = inset(cx).w_full().flex().flex_col().gap_2();
+        let status = match &self.extra {
+            Some(Ok(status)) => *status,
+            Some(Err(e)) => return card.child(row.note(format!("{e:#}"))),
+            None => return card,
+        };
+        let restore = status.can_restore();
+        let text = match status {
+            Extra::Available => note.clone(),
+            Extra::Active => format!("{} · {note}", app_text!("special.active")).into(),
+            Extra::Managed => app_text!("personal.managed"),
+            Extra::Conflict => app_text!("personal.conflict"),
+            Extra::Unsupported => app_text!("personal.unsupported"),
+            Extra::OpenDownloads | Extra::ReopenDownloads => app_text!("special.open_downloads"),
+            Extra::Ungrouped => app_text!("special.ungrouped"),
+            Extra::Interrupted => app_text!("special.interrupted"),
+        };
+        if let Some(e) = &self.extra_error {
+            card = card.child(div().text_sm().child(e.clone()));
+        }
+        if !restore && status != Extra::Available {
+            let mut row = row.note(text);
+            if feature == Feature::Downloads {
+                row = row.control(
+                    Button::new("special-refresh")
+                        .small()
+                        .outline()
+                        .label(app_text!("profiles.refresh"))
+                        .on_click(cx.listener(|this, _, w, cx| this.read(w, cx))),
+                );
+            }
+            return card.child(row);
+        }
+        card.child(
+            row.note(text).control(
+                Button::new("special-action")
+                    .small()
+                    .outline()
+                    .label(if restore {
+                        app_text!("special.restore")
+                    } else {
+                        app_text!("special.hide")
+                    })
+                    .disabled(self.applying)
+                    .on_click(cx.listener(move |_, _, window, cx| {
+                        let view = cx.weak_entity();
+                        let label = if restore {
+                            app_text!("special.undo", name = title.as_ref())
+                        } else {
+                            app_text!("special.confirm", name = title.as_ref())
+                        };
+                        Confirm::new(
+                            label,
+                            app_text!("special.confirm_apply"),
+                            app_text!("common.actions.cancel"),
+                        )
+                        .detail(note.clone())
+                        .ask(window, cx, move |window, cx| {
+                            let _ =
+                                view.update(cx, |v, cx| v.separate(feature, restore, window, cx));
+                        });
+                    })),
+            ),
+        )
+    }
+
     fn start(&mut self, edits: Vec<Edit>, window: &mut Window, cx: &mut Context<Self>) {
         let tool = self.tool;
+        let settings = self.settings();
+        let feature = self.extra_feature();
         self.applying = !edits.is_empty();
         self.task = Some(in_background(
             window,
             cx,
             move || {
                 let report = (!edits.is_empty()).then(|| (tool.apply)(&edits));
-                let values = Setting::ALL
-                    .into_iter()
+                let values = settings
+                    .iter()
+                    .copied()
                     .map(|s| (s, (tool.read)(s)))
                     .collect::<Vec<_>>();
-                (report, values)
+                (report, values, feature.map(tool.extra))
             },
-            |this, (report, values), window, cx| {
+            |this, (report, values, extra), window, cx| {
+                this.extra = extra;
                 this.values = values;
                 this.applying = false;
                 if let Some(report) = report {
@@ -353,17 +509,23 @@ impl Render for PersonalizationPage {
             return self.review(cx);
         }
         let mut tabs = Segmented::new("personal-groups").trough().small();
-        for (index, group) in Group::ALL.iter().enumerate() {
+        for (index, group) in self.groups().iter().enumerate() {
             tabs = tabs.child(app_text!(&format!("personal.group.{}", group.id())));
             if self.group == *group {
                 tabs = tabs.selected_index(index);
             }
         }
-        let body = v_flex()
+        let mut body = v_flex()
             .w_full()
             .gap_3()
-            .child(tabs.on_click(cx.listener(|this, ix: &usize, _, cx| {
-                this.group = Group::ALL[*ix];
+            .child(tabs.on_click(cx.listener(|this, ix: &usize, window, cx| {
+                if this.applying {
+                    return;
+                }
+                this.group = this.groups()[*ix];
+                this.extra = None;
+                this.extra_error = None;
+                this.read(window, cx);
                 cx.notify();
             })))
             .child(
@@ -376,9 +538,29 @@ impl Render for PersonalizationPage {
             return body.child(Spinner::new("personal-loading").label(app_text!("reading")));
         }
         let group = self.group;
+        if Group::QUIET.contains(&group) {
+            body = body.child(
+                inset(cx).child(
+                    SettingRow::new(app_text!("quiet.preview"))
+                        .wide(true)
+                        .control(
+                            Button::new("quiet-preset")
+                                .outline()
+                                .small()
+                                .label(app_text!("quiet.preset"))
+                                .disabled(self.applying)
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.preset(window, cx)),
+                                ),
+                        ),
+                ),
+            );
+        }
         let mut card = inset(cx).w_full().flex().flex_col().gap_2();
-        for (i, s) in Setting::ALL
-            .into_iter()
+        for (i, s) in self
+            .settings()
+            .iter()
+            .copied()
             .filter(|s| s.group() == group)
             .enumerate()
         {
@@ -400,6 +582,10 @@ impl Render for PersonalizationPage {
                 }
             }
         }
-        body.child(card)
+        body = body.child(card);
+        if let Some(feature) = self.extra_feature() {
+            body = body.child(self.special_row(feature, cx));
+        }
+        body
     }
 }

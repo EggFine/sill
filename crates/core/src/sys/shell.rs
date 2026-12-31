@@ -127,7 +127,7 @@ pub fn open_folders() -> Result<Vec<String>> {
         .collect())
 }
 
-fn folder_of(windows: &IShellWindows, ix: i32) -> windows::core::Result<String> {
+fn folder_view(windows: &IShellWindows, ix: i32) -> windows::core::Result<IFolderView> {
     // SAFETY: as in `open_folders`; the shell's allocations are freed once,
     // after their last use.
     unsafe {
@@ -135,7 +135,18 @@ fn folder_of(windows: &IShellWindows, ix: i32) -> windows::core::Result<String> 
             .Item(&VARIANT::from(ix))?
             .cast::<IServiceProvider>()?
             .QueryService(&SID_STopLevelBrowser)?;
-        let view: IFolderView = browser.QueryActiveShellView()?.cast()?;
+        browser.QueryActiveShellView()?.cast()
+    }
+}
+
+fn folder_of(windows: &IShellWindows, ix: i32) -> windows::core::Result<String> {
+    path_of(&folder_view(windows, ix)?)
+}
+
+fn path_of(view: &IFolderView) -> windows::core::Result<String> {
+    // SAFETY: The view belongs to this COM apartment. Copy both shell
+    // allocations before releasing them, including on conversion failures.
+    unsafe {
         let folder: IPersistFolder2 = view.GetFolder()?;
         let id = folder.GetCurFolder()?;
         let name = SHGetNameFromIDList(id, SIGDN_DESKTOPABSOLUTEPARSING);
@@ -235,3 +246,62 @@ pub fn taskbar_changed() {
 pub fn colors_changed() {
     settings_changed(w!("ImmersiveColorSet"));
 }
+
+/// Read or change the grouping only in a single open Downloads view.
+/// Looking up the known folder honors moved Downloads directories.
+pub fn downloads_grouping(change: Option<(Grouping, Grouping)>) -> Result<Option<Grouping>> {
+    use windows::Win32::Foundation::PROPERTYKEY;
+    use windows::Win32::UI::Shell::{
+        FOLDERID_Downloads, IFolderView2, KF_FLAG_DONT_VERIFY, SHGetKnownFolderPath,
+    };
+    use windows::core::{BOOL, GUID};
+    super::process::on_com_thread(|| {
+        // SAFETY: The shell owns this terminated known-folder path until
+        // we copy and free it. All COM objects stay in this apartment.
+        let (path, windows, count) = unsafe {
+            let p = SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DONT_VERIFY, None)?;
+            let path = p.to_string();
+            CoTaskMemFree(Some(p.as_ptr().cast_const().cast()));
+            let windows: IShellWindows =
+                CoCreateInstance(&ShellWindows, None, CLSCTX_LOCAL_SERVER)?;
+            (path?, windows.clone(), windows.Count()?)
+        };
+        let matching = |v: &IFolderView| path_of(v).is_ok_and(|s| s.eq_ignore_ascii_case(&path));
+        let mut matches = (0..count)
+            .filter_map(|i| folder_view(&windows, i).ok())
+            .filter(matching);
+        let Some(view) = matches.next() else {
+            return Ok(None);
+        };
+        if matches.next().is_some() {
+            return Ok(None);
+        }
+        let v: IFolderView2 = view.cast()?;
+        let read = || -> Result<Grouping> {
+            let mut key = PROPERTYKEY::default();
+            let mut ascending = BOOL::default();
+            // SAFETY: Both out parameters are writable for the entire call.
+            unsafe {
+                v.GetGroupBy(&mut key, Some(&mut ascending))?;
+            }
+            let id = key.fmtid.to_u128();
+            Ok((id, key.pid, id != 0 && ascending.as_bool()))
+        };
+        let now = read()?;
+        if let Some((expected, (id, pid, ascending))) = change {
+            anyhow::ensure!(expected == now && matching(&view), "Downloads view changed");
+            let key = PROPERTYKEY {
+                fmtid: GUID::from_u128(id),
+                pid,
+            };
+            // SAFETY: The property key lives for the call. PKEY_Null
+            // clears grouping without modifying the sort order.
+            unsafe {
+                v.SetGroupBy(&key, ascending)?;
+            }
+            return read().map(Some);
+        }
+        Ok(Some(now))
+    })
+}
+pub type Grouping = (u128, u32, bool);
